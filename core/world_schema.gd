@@ -1,6 +1,7 @@
 extends RefCounted
 ## Schema v2: independent polity, administrative geography and kinship.
-const VERSION = 3
+const VERSION = 4
+const Life = preload("res://core/lifecycle.gd")
 const Economy = preload("res://core/economy.gd")
 const Registry = preload("res://core/entity_registry.gd")
 
@@ -12,8 +13,10 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	version = int(version)
 	if version == VERSION:
 		return s
+	if version == 3:
+		return Life.migrate(s)
 	if version == 2:
-		return Economy.migrate(s) if validate_legacy(s) else {}
+		return Life.migrate(Economy.migrate(s)) if validate_legacy(s) else {}
 	if version != 1 or not s.get("clan") is Dictionary:
 		return {}
 	for key in ["branches", "households", "characters", "ancestors"]:
@@ -43,7 +46,7 @@ static func migrate(raw: Dictionary) -> Dictionary:
 		p["clan_id"] = clan_id
 		p["settlement_id"] = 1
 	s["schema_version"] = 2
-	return Economy.migrate(s) if validate_legacy(s) else {}
+	return Life.migrate(Economy.migrate(s)) if validate_legacy(s) else {}
 
 ## Godot JSON parses numbers as floats. Normalize whole numbers before
 ## array membership, ID comparison and schema migration.
@@ -78,7 +81,7 @@ static func valid_int(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value))
 
 static func validate_base(s: Dictionary) -> bool:
-	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3] or not valid_int(s.get("day")) or s["day"] < 0:
+	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4] or not valid_int(s.get("day")) or s["day"] < 0:
 		push_warning("validate_base: if not valid_int(s.get(\"schema_version\")) or int(s[\"schema_version\"]) not in [2, 3] or not valid_int(s.get(\"day\")) or s[\"day\"] < 0:")
 		return false
 	for key in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "ancestors"]:
@@ -131,7 +134,7 @@ static func validate_base(s: Dictionary) -> bool:
 			push_warning("validate_base: if not valid_int(b.get(\"head_id\")):")
 			return false
 		var head: Dictionary = registry.find("characters", int(b["head_id"]))
-		if head.get("branch_id") != b["id"]:
+		if b["head_id"] != -1 and head.get("branch_id") != b["id"]:
 			push_warning("validate_base: if head.get(\"branch_id\") != b[\"id\"]:")
 			return false
 	for h in s["households"]:
@@ -142,7 +145,7 @@ static func validate_base(s: Dictionary) -> bool:
 		if registry.find("branches", int(h["branch_id"])).is_empty() or registry.find("settlements", int(h["settlement_id"])).is_empty():
 			push_warning("validate_base: if registry.find(\"branches\", int(h[\"branch_id\"])).is_empty() or registry.find(\"settlements\", int(h[\"settlement_id\"])).is_empty():")
 			return false
-		if registry.find("characters", int(h["head_id"])).get("household_id") != h["id"]:
+		if h["head_id"] != -1 and registry.find("characters", int(h["head_id"])).get("household_id") != h["id"]:
 			push_warning("validate_base: if registry.find(\"characters\", int(h[\"head_id\"])).get(\"household_id\") != h[\"id\"]:")
 			return false
 	for c in s["clans"]:
@@ -150,7 +153,7 @@ static func validate_base(s: Dictionary) -> bool:
 			if not valid_int(c.get(key)):
 				push_warning("validate_base: if not valid_int(c.get(key)):")
 				return false
-		if registry.find("characters", int(c["leader_id"])).get("clan_id") != c["id"] or registry.find("settlements", int(c["home_settlement_id"])).is_empty():
+		if (c["leader_id"] != -1 and registry.find("characters", int(c["leader_id"])).get("clan_id") != c["id"]) or registry.find("settlements", int(c["home_settlement_id"])).is_empty():
 			push_warning("validate_base: if registry.find(\"characters\", int(c[\"leader_id\"])).get(\"clan_id\") != c[\"id\"] or registry.find(\"settlements\", int(c[\"home_settlement_id\"])).is_empty():")
 			return false
 		if not c.get("name") is String or not c.get("location") is String:
@@ -168,6 +171,8 @@ static func validate_base(s: Dictionary) -> bool:
 			if not p.get(key) is String:
 				push_warning("validate_base: if not p.get(key) is String:")
 				return false
+		if s["schema_version"] == 4 and (not valid_int(p.get("death_day")) or p["death_day"] < -1 or p["death_day"] > s["day"]):
+			return false
 		var b: Dictionary = registry.find("branches", int(p["branch_id"]))
 		var h: Dictionary = registry.find("households", int(p["household_id"]))
 		if b.get("clan_id") != p["clan_id"] or h.get("branch_id") != p["branch_id"] or registry.find("settlements", int(p["settlement_id"])).is_empty():

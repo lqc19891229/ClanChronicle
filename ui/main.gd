@@ -130,7 +130,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.3 · 产业与经济", 15, MUTED)
+    status_label = text_label("原型 V0.0.4 · 家庭生命周期", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -166,7 +166,7 @@ func refresh() -> void:
         return
     var clan: Dictionary = state["clan"]
     date_label.text = World.date_text()
-    resource_label.text = "公库 %d贯    储粮 %d石    族人 %d" % [int(clan["cash"]), int(clan["grain"]), state["characters"].size()]
+    resource_label.text = "公库 %d贯    储粮 %d石    族人 %d" % [int(clan["cash"]), int(clan["grain"]), state["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size()]
     for tab in nav_buttons:
         nav_buttons[tab].set_pressed_no_signal(tab == active_tab)
     for child in content.get_children():
@@ -192,7 +192,7 @@ func overview() -> void:
     heading(str(c["name"]), str(c["location"]))
     var summary = panel(content)
     summary.add_child(text_label("现任族长  ·  " + World.person_name(int(c["leader_id"])), 22))
-    summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].size(), s["branches"].size(), s["households"].size()], 20))
+    summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
     assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %d石" % [int(c["land"]), int(c["cash"]), int(c["grain"])], 20))
@@ -209,7 +209,7 @@ func roster() -> void:
     var list = panel(row)
     list.add_child(text_label("族人及家庭成员", 19, GOLD))
     for p in World.state["characters"]:
-        var item = button("%s  ·  %d岁  ·  %s" % [p["name"], World.age_of(p), World.branch_name(int(p["branch_id"]))], select_person.bind(int(p["id"])))
+        var item = button("%s  ·  %d岁  ·  %s" % [str(p["name"]) + ("（已故）" if int(p.get("death_day", -1)) != -1 else ""), World.age_of(p), World.branch_name(int(p["branch_id"]))], select_person.bind(int(p["id"])))
         item.alignment = HORIZONTAL_ALIGNMENT_LEFT
         list.add_child(item)
     var detail = panel(row)

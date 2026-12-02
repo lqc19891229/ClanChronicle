@@ -69,7 +69,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 				continue
 			var skill := 50
 			for p in s["characters"]:
-				if p["id"] == e["manager_id"]:
+				if p["id"] == e["manager_id"] and int(p.get("death_day", -1)) == -1:
 					skill = int(p["skills"][2])
 					break
 			var output := floori(int(asset["area"]) * (1.0 + skill / 100.0))
@@ -80,7 +80,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	for h in s["households"]:
 		var demand := 0
 		for p in s["characters"]:
-			if p["household_id"] == h["id"]:
+			if p["household_id"] == h["id"] and int(p.get("death_day", -1)) == -1:
 				demand += 1
 		var a := account(s, "households", int(h["id"]))
 		var supplied := mini(demand, int(a["grain"]))

@@ -5,6 +5,7 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Life = preload("res://core/lifecycle.gd")
 const Economy = preload("res://core/economy.gd")
 const Clock = preload("res://core/simulation_clock.gd")
 const Registry = preload("res://core/entity_registry.gd")
@@ -49,6 +50,8 @@ func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))
 	clock.month_started.connect(func(day):
 		Economy.settle_month(world_state, day)
+		Life.settle(world_state, day)
+		registry.rebuild(world_state)
 		month_started.emit(day)
 	)
 	clock.year_started.connect(func(day): year_started.emit(day))
@@ -81,7 +84,7 @@ func date_text() -> String:
 	return Clock.date_text(int(world_state.get("day", 0)))
 
 func age_of(person: Dictionary) -> int:
-	return Clock.age(int(world_state.get("day", 0)), int(person.get("birth_day", 0)))
+	return Clock.age(int(person.get("death_day", -1)) if not Life.alive(person) else int(world_state.get("day", 0)), int(person.get("birth_day", 0)))
 
 func entity(kind: String, id: int) -> Dictionary:
 	return registry.find(kind, id)
@@ -90,7 +93,7 @@ func person_by_id(id: int) -> Dictionary:
 	return entity("characters", id)
 
 func person_name(id: int) -> String:
-	return str(person_by_id(id).get("name", "未记录"))
+	return str(person_by_id(id).get("name", "空缺"))
 
 func branch_name(id: int) -> String:
 	return str(entity("branches", id).get("name", "未归属"))

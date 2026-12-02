@@ -1,4 +1,4 @@
-# 宗族纪事 V0.0.3
+# 宗族纪事 V0.0.4（生命周期开发版）
 
 Godot 4.6 基础数据与 UI 原型，无第三方插件、无网络依赖、无外部美术素材。
 
@@ -69,3 +69,9 @@ godot --headless --path . --script tests/check_foundation.gd
 - 纪事记录秋收、缺粮、救济；资金余额目前不自动变化，无市场、工资、租佃、买卖或任命操作。
 - 参数为测试规则，不代表历史统计。账户、资产、产业仍为 Dictionary，产权暂为单一所有者。
 - 本地新增测试：`godot --headless --path . --script tests/check_economy.gd`。合并前运行三套测试并手动检查 UI。
+
+## V0.0.4 生命周期原型
+- 每月确定性婚育、死亡、分家；旧存档迁移至 schema 4。
+- 死亡者保留，停止口粮消耗；空缺职位允许 -1。
+- 外来配偶暂用占位人物，个人遗产暂归家庭，分家按迁出人口比例分配私产，不新增房支。
+- 测试：`godot --headless --path . --script tests/check_lifecycle.gd`。未执行 Godot 引擎测试；合并前必须运行全部回归测试。尚未实现完整婚姻市场、继承法、自治与手动分家 UI。

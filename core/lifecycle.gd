@@ -93,9 +93,8 @@ static func protected_parent(s: Dictionary, p: Dictionary) -> bool:
 			return true
 	return false
 
-static func materialize(s: Dictionary, g: Dictionary, day: int, talent: bool = false) -> Dictionary:
-	# A married anonymous person is not promoted alone, as that would leave an unmatched spouse.
-	if g["count"] <= 0 or g["married"]:
+static func materialize_one(s: Dictionary, g: Dictionary, day: int, talent: bool = false) -> Dictionary:
+	if g["count"] <= 0:
 		return {}
 	var h := lookup(s, "households", int(g["household_id"]))
 	var b := lookup(s, "branches", int(h.get("branch_id", -1)))
@@ -113,13 +112,49 @@ static func materialize(s: Dictionary, g: Dictionary, day: int, talent: bool = f
 	g["count"] -= 1
 	return p
 
+## Anonymous spouses are only known as aggregate pairs. Choose a deterministic
+## counterpart without claiming to recover the historical identity of the spouse.
+static func materialize(s: Dictionary, g: Dictionary, day: int, talent: bool = false) -> Dictionary:
+	if g["count"] <= 0:
+		return {}
+	if not g["married"]:
+		return materialize_one(s, g, day, talent)
+	var candidates: Array = []
+	for q in s["population_groups"]:
+		if q["household_id"] == g["household_id"] and q["sex"] != g["sex"] and q["married"] and q["count"] > 0 and age(q, day) >= 18:
+			# Avoid reconstructing a marriage between known close relatives.
+			if g["father_id"] != -1 and g["father_id"] == q["father_id"]:
+				continue
+			if g["mother_id"] != -1 and g["mother_id"] == q["mother_id"]:
+				continue
+			candidates.append(q)
+	if candidates.is_empty() or age(g, day) < 18:
+		return {}
+	candidates.sort_custom(func(a, b):
+		var da := absi(int(a["birth_day"]) - int(g["birth_day"]))
+		var db := absi(int(b["birth_day"]) - int(g["birth_day"]))
+		return da < db if da != db else a["id"] < b["id"])
+	var partner: Dictionary = candidates[0]
+	var h := lookup(s, "households", int(g["household_id"]))
+	if h.is_empty() or h.get("closed", false) or lookup(s, "branches", int(h["branch_id"])).is_empty():
+		return {}
+	var p := materialize_one(s, g, day, talent)
+	var q := materialize_one(s, partner, day)
+	var man := p if p["sex"] == "男" else q
+	var woman := q if p["sex"] == "男" else p
+	Marriage.append_relation(s, man, woman, "wife", -1)
+	# No exact previous birth history is known. Apply conservative interval.
+	woman["last_group_birth_day"] = day
+	note(s, "匿名夫妻联合转为具名人物：%s、%s（原婚期未知）" % [man["name"], woman["name"]])
+	return p
+
 static func materialize_group_talents(s: Dictionary, day: int) -> void:
 	if day % 360 != 0:
 		return
 	# At most one per cohort per year; 2% per eligible person, environment adjustment.
 	for g in s["population_groups"]:
 		var years := Health.age(g, day)
-		if g["married"] or g["count"] <= 0 or years < 18 or years > 45 or g["health"] < 50 or g["birth_status"] == "married_in":
+		if g["count"] <= 0 or years < 18 or years > 45 or g["health"] < 50 or g["birth_status"] == "married_in":
 			continue
 		var probability := 1.0 - pow(1.0 - 0.02 * float(g["nutrition"]) / 100.0, float(g["count"]))
 		if Anonymous.roll(int(g["id"]), day, "talent") >= probability:
@@ -133,16 +168,38 @@ static func materialize_group_talents(s: Dictionary, day: int) -> void:
 	Anonymous.prune(s)
 
 static func materialize_protected(s: Dictionary, day: int) -> void:
-	# When the core household changes, restore all unmarried members to individual simulation.
-	# Married anonymous pairs are kept intact pending explicit pair promotion.
+	# Restore core households, including matched married pairs.
 	for clan in s["clans"]:
 		var id := int(clan.get("core_household_id", -1))
 		for g in s["population_groups"]:
-			if g["household_id"] == id and not g["married"]:
+			if g["household_id"] == id:
 				while g["count"] > 0:
 					if materialize(s, g, day).is_empty():
 						break
 	Anonymous.prune(s)
+
+## Fill vacant offices from actual cohort population, not new immigrants.
+static func promote_for_office(s: Dictionary, key: String, id: int, ritual: bool = false) -> int:
+	var candidates: Array = []
+	for g in s.get("population_groups", []):
+		if g["count"] <= 0 or age(g, int(s["day"])) < 18:
+			continue
+		var h := lookup(s, "households", int(g["household_id"]))
+		var b := lookup(s, "branches", int(h.get("branch_id", -1)))
+		var value := int(h["id"]) if key == "household_id" else (int(b.get("id", -1)) if key == "branch_id" else int(b.get("clan_id", -1)))
+		if value != id:
+			continue
+		if ritual and (g["sex"] != "男" or g["birth_status"] == "married_in"):
+			continue
+		candidates.append(g)
+	candidates.sort_custom(func(a, b):
+		return a["birth_day"] < b["birth_day"] if a["birth_day"] != b["birth_day"] else a["id"] < b["id"])
+	for g in candidates:
+		var p := materialize(s, g, int(s["day"]))
+		if not p.is_empty():
+			Anonymous.prune(s)
+			return int(p["id"])
+	return -1
 
 static func marry(s: Dictionary, p: Dictionary, day: int, kind: String = "wife") -> void:
 	# External spouse placeholders until the independent population and marriage market exist.
@@ -181,7 +238,13 @@ static func repair_heads(s: Dictionary) -> void:
 			var current := lookup(s, "characters", int(h[spec[1]]))
 			if not alive(current) or age(current, int(s["day"])) < 18:
 				h[spec[1]] = choose_head(s, spec[2], int(h["id"]))
+				if h[spec[1]] == -1 and not h.get("closed", false):
+					h[spec[1]] = promote_for_office(s, spec[2], int(h["id"]))
 	if s.get("schema_version", 0) >= 9:
+		for clan in s["clans"]:
+			var holder := Lineage.person(s, int(clan["lineage_holder_id"]))
+			if not alive(holder) and Lineage.successor(s, clan, int(clan["lineage_holder_id"])) == -1:
+				promote_for_office(s, "clan_id", int(clan["id"]), true)
 		Lineage.reconcile(s)
 	else:
 		for clan in s["clans"]:
@@ -199,7 +262,7 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	if not alive(p):
 		return false
 	var h := lookup(s, "households", int(p["household_id"]))
-	if h.is_empty() or h["head_id"] == p["id"] or Anonymous.count_house(s, int(h["id"])) > 0:
+	if h.is_empty() or h["head_id"] == p["id"]:
 		return false
 	var clan := lookup(s, "clans", int(p["clan_id"]))
 	if clan.get("lineage_holder_id", -1) == p["id"]:
@@ -225,7 +288,25 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 			total += 1
 			if q["id"] in moving_parents or (age(q, int(s["day"])) < 18 and (q["father_id"] in moving_parents or q["mother_id"] in moving_parents)):
 				members.append(q)
-	if members.size() >= total or total < 4:
+	# Only explicitly linked, unmarried minor cohorts move with their named parents.
+	# Unknown-parent groups and aggregate married pairs remain in the original household.
+	var moving_groups: Array = []
+	var moving_count := members.size()
+	for g in s.get("population_groups", []):
+		if g["household_id"] != h["id"]:
+			continue
+		total += int(g["count"])
+		if g["married"] or age(g, int(s["day"])) >= 18:
+			continue
+		if g["father_id"] not in moving_parents and g["mother_id"] not in moving_parents:
+			continue
+		for parent_id in [g["father_id"], g["mother_id"]]:
+			var parent := lookup(s, "characters", int(parent_id))
+			if alive(parent) and parent["household_id"] == h["id"] and parent_id not in moving_parents:
+				return false
+		moving_groups.append(g)
+		moving_count += int(g["count"])
+	if moving_count >= total or total < 4:
 		return false
 	for q in members:
 		if q["id"] == h["head_id"]:
@@ -266,7 +347,9 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 		s["enterprises"].append({"id": next_id(s, "enterprises"), "asset_id": part["id"], "name": new_h["name"] + "田庄", "manager_id": p["id"], "policy": "self_farm", "last_harvest": 0, "facilities": []})
 	for q in members:
 		q["household_id"] = id
-	note(s, "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], members.size(), shares])
+	for g in moving_groups:
+		g["household_id"] = id
+	note(s, "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], moving_count, shares])
 	return true
 
 ## Archive extinct households without deleting historical IDs or ledger accounts.
@@ -377,7 +460,7 @@ static func settle(s: Dictionary, day: int) -> void:
 			split(s, p)
 	close_extinct(s)
 	repair_heads(s)
+	materialize_protected(s, day)
 	Lineage.evaluate_talents(s, day)
 	materialize_group_talents(s, day)
-	materialize_protected(s, day)
 	repair_heads(s)

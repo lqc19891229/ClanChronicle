@@ -140,7 +140,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.3b · 旁支人口群组", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.3b · 人口与宗族衔接", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -210,6 +210,14 @@ func overview() -> void:
     for p in s["characters"]:
         if Lineage.can_adopt(World.world_state, holder, p):
             summary.add_child(button("过继承宗：" + str(p["name"]), arrange_adoption.bind(int(p["id"]))))
+    for g in World.world_state["population_groups"]:
+        var h := World.entity("households", int(g["household_id"]))
+        var b := World.entity("branches", int(h.get("branch_id", -1)))
+        if b.get("clan_id", -1) != c["id"] or g["sex"] != "男" or g["married"] or g["birth_status"] == "married_in" or World.world_state["day"] - g["birth_day"] >= 18 * 360:
+            continue
+        var preview := {"id": -2, "clan_id": c["id"], "branch_id": b["id"], "household_id": h["id"], "birth_day": g["birth_day"], "death_day": -1, "sex": "男", "birth_status": g["birth_status"], "adoptive_father_id": -1}
+        if Lineage.can_adopt(World.world_state, holder, preview):
+            summary.add_child(button("从%s过继男童（%d岁）" % [b["name"], floori((World.world_state["day"] - g["birth_day"]) / 360.0)], arrange_group_adoption.bind(int(g["id"]))))
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [Population.clan_summary(World.world_state, int(c["id"]))["living"], s["branches"].size(), s["households"].size()], 20))
     var demographics := Population.clan_summary(World.world_state, int(c["id"]))
     var population = panel(content)
@@ -306,6 +314,11 @@ func arrange_partition(id: int) -> void:
     pause_time()
     if not World.arrange_partition(id):
         status_label.text = "分家失败：需符合婚配、年龄、宗祧及家庭条件。"
+
+func arrange_group_adoption(id: int) -> void:
+    pause_time()
+    if not World.arrange_group_adoption(id):
+        status_label.text = "群组过继失败：候选不再符合条件。"
 
 func arrange_adoption(id: int) -> void:
     pause_time()

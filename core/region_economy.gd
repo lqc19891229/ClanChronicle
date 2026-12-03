@@ -1,4 +1,5 @@
 extends RefCounted
+const FacilityRules = preload("res://core/facility_rules.gd")
 const Archive = preload("res://core/person_archive.gd")
 ## Regional aggregate data and holding queries; never duplicates asset ownership.
 static func find_record(records: Array, id: int) -> Dictionary:
@@ -149,6 +150,10 @@ static func validate(s: Dictionary) -> bool:
 			if a.has(key):
 				return false
 	for e in s["enterprises"]:
-		if not e.get("facilities") is Array or not e["facilities"].is_empty():
-			return false # Facilities are reserved, no construction rules in this version.
+		if not e.get("facilities") is Array:
+			return false
+		if s.get("schema_version", 0) < 17 and not e["facilities"].is_empty():
+			return false
+		if s.get("schema_version", 0) >= 17 and not FacilityRules.valid(e):
+			return false
 	return true

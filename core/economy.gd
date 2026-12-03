@@ -1,5 +1,6 @@
 extends RefCounted
 ## Integer grain (shi), cash (guan), land (mu). No implicit market creation of cash.
+const FacilityRules = preload("res://core/facility_rules.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
 const Health = preload("res://core/health.gd")
@@ -130,7 +131,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 				if not manager.is_empty() and manager["death_day"] == -1:
 					skill = int(manager["skills"][2])
 				var efficiency := 0.8 + float(skill) * 0.004
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * float(fertility.get(asset["settlement_id"], 1.0)) * GRAIN_SCALE)
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * float(fertility.get(asset["settlement_id"], 1.0)) * FacilityRules.yield_multiplier(e, cultivated) * GRAIN_SCALE)
 				var a := account(s, owner_type, id)
 				e["last_harvest"] = output
 				record(s, a, "grain", output, "秋收", day)
@@ -146,7 +147,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 					continue
 				var cultivated := minf(capacity, float(land["area"]))
 				capacity -= cultivated
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * float(fertility.get(land["settlement_id"], 1.0)) * GRAIN_SCALE)
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * float(fertility.get(land["settlement_id"], 1.0)) * FacilityRules.yield_multiplier(enterprise, cultivated) * GRAIN_SCALE)
 				enterprise["last_harvest"] = output
 				record(s, a, "grain", output, "民户秋收", day)
 		var need := int(h["population"]) * 100
@@ -196,6 +197,32 @@ static func settle_month(s: Dictionary, day: int) -> void:
 		Anonymous.feed(anonymous_by_house.get(id, []), float(supplied) / demand)
 		if supplied < demand:
 			s["chronicle"].append({"day": day, "text": "%s缺粮%s石" % [h["name"], grain_text(demand - supplied)]})
+
+	settle_storage(s, day)
+
+## Existing accounts retain unlimited baseline storage; grain beyond dedicated
+## granary capacity incurs 0.5% monthly spoilage in the new schema.
+static func settle_storage(s: Dictionary, day: int) -> void:
+	if s.get("schema_version", 0) < 17:
+		return
+	var assets: Dictionary = {}
+	var capacity: Dictionary = {}
+	for a in s["assets"]:
+		assets[a["id"]] = a
+	for enterprise in s["enterprises"]:
+		var a: Dictionary = assets.get(enterprise["asset_id"], {})
+		if a.is_empty():
+			continue
+		var key := owner_key(str(a["owner_kind"]), int(a["owner_id"]))
+		capacity[key] = int(capacity.get(key, 0)) + FacilityRules.storage_units(enterprise)
+	for a in s["accounts"]:
+		if a["owner_kind"] not in ["clans", "households", "local_households"]:
+			continue
+		var key := owner_key(str(a["owner_kind"]), int(a["owner_id"]))
+		# Baseline 20 shi per account; no hard storage cap or silent truncation.
+		var exposed := maxi(0, int(a["grain"]) - 20 * GRAIN_SCALE - int(capacity.get(key, 0)))
+		var loss := floori(float(exposed) * 0.005)
+		record(s, a, "grain", -loss, "储粮损耗", day)
 
 static func transfer(s: Dictionary, source: Dictionary, target: Dictionary, resource: String, amount: int, reason: String) -> bool:
 	if source.is_empty() or target.is_empty() or source["id"] == target["id"] or resource not in ["cash", "grain"] or amount <= 0 or int(source[resource]) < amount:

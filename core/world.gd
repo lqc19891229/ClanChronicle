@@ -5,6 +5,7 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Facilities = preload("res://core/facility_construction.gd")
 const Land = preload("res://core/land_market.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Marriage = preload("res://core/marriage.gd")
@@ -141,12 +142,29 @@ func start_reclamation(settlement_id: int, area: int) -> bool:
 		return false
 	return replace_world(candidate)
 
+func build_facility(enterprise_id: int, kind: String) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Facilities.start(candidate, int(candidate["player_clan_id"]), enterprise_id, kind):
+		return false
+	return replace_world(candidate)
+
+func cancel_facility(enterprise_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Facilities.cancel(candidate, int(candidate["player_clan_id"]), enterprise_id):
+		return false
+	return replace_world(candidate)
+
 func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))
 	clock.month_started.connect(func(day):
 		Economy.settle_month(world_state, day)
 		Life.settle(world_state, day)
 		Land.settle(world_state, day)
+		Facilities.settle(world_state, day)
 		registry.rebuild(world_state)
 		month_started.emit(day)
 	)

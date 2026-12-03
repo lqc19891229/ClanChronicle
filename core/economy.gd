@@ -6,7 +6,7 @@ const Health = preload("res://core/health.gd")
 const Household = preload("res://core/household.gd")
 const Rules = preload("res://core/simulation_rules.gd")
 const GRAIN_SCALE = 400
-const OWNER_TYPES = ["clans", "branches", "households", "characters", "polities"]
+const OWNER_TYPES = ["clans", "branches", "households", "characters", "polities", "local_households"]
 
 static func owner_key(kind: String, id: int) -> String:
 	return "%s:%d" % [kind, id]
@@ -25,7 +25,7 @@ static func migrate(s: Dictionary) -> Dictionary:
 	s["chronicle"] = []
 	s["last_economy_day"] = int(s["day"]) - int(s["day"]) % 30
 	for kind in OWNER_TYPES:
-		for owner in s[kind]:
+		for owner in s.get(kind, []):
 			var id := int(owner["id"])
 			var a := {"id": s["accounts"].size() + 1, "owner_kind": kind, "owner_id": id, "cash": int(owner.get("cash", 0)), "grain": int(owner.get("grain", 0))}
 			s["accounts"].append(a)
@@ -132,6 +132,25 @@ static func settle_month(s: Dictionary, day: int) -> void:
 				e["last_harvest"] = output
 				record(s, a, "grain", output, "秋收", day)
 				s["chronicle"].append({"day": day, "text": "%s秋收%s石" % [e["name"], grain_text(output)]})
+	# Independent local households do not contribute clan labor or receive clan relief.
+	for h in s.get("local_households", []):
+		var a := account(s, "local_households", int(h["id"]))
+		if day % 360 == 270:
+			var capacity := float(h["workers"]) * float(h["health"]) / 100.0 * float(Rules.get_value("mu_per_worker"))
+			for enterprise in s["enterprises"]:
+				var land: Dictionary = asset_by_id.get(enterprise["asset_id"], {})
+				if land.get("owner_kind") != "local_households" or land.get("owner_id") != h["id"]:
+					continue
+				var cultivated := minf(capacity, float(land["area"]))
+				capacity -= cultivated
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * GRAIN_SCALE)
+				enterprise["last_harvest"] = output
+				record(s, a, "grain", output, "民户秋收", day)
+		var need := int(h["population"]) * 100
+		if need > 0:
+			var supplied := mini(need, int(a["grain"]))
+			record(s, a, "grain", -supplied, "民户口粮", day)
+			h["health"] = clampi(int(h["health"]) + (3 if supplied == need else -5), 0, 100)
 	# Compute all claims before distributing a limited public stock proportionally.
 	var demands: Dictionary = {}
 	var claims: Dictionary = {}

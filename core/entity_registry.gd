@@ -4,7 +4,11 @@ var tables: Dictionary = {}
 
 func rebuild(state: Dictionary) -> bool:
 	var candidate: Dictionary = {}
-	for kind in ["polities", "regions", "settlements", "clans", "branches", "households", "characters"]:
+	for kind in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "local_households"]:
+		if kind == "local_households" and not state.has(kind):
+			continue
+		if not state.get(kind) is Array:
+			return false
 		var records: Array = state[kind].duplicate()
 		if kind == "characters":
 			records.append_array(state.get("character_archive", []))

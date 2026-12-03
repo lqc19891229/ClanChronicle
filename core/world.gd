@@ -5,6 +5,7 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Land = preload("res://core/land_market.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
@@ -108,11 +109,20 @@ func arrange_partition(person_id: int) -> bool:
 	Life.repair_heads(candidate)
 	return replace_world(candidate)
 
+func buy_land(asset_id: int, amount: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Land.buy(candidate, asset_id, amount, "clans", int(candidate["player_clan_id"])):
+		return false
+	return replace_world(candidate)
+
 func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))
 	clock.month_started.connect(func(day):
 		Economy.settle_month(world_state, day)
 		Life.settle(world_state, day)
+		Land.prune(world_state)
 		registry.rebuild(world_state)
 		month_started.emit(day)
 	)
@@ -131,7 +141,10 @@ func replace_world(candidate: Dictionary) -> bool:
 	return true
 
 func new_game() -> void:
-	if not replace_world(Store.read(Store.SCENARIO)):
+	var candidate := Store.read(Store.SCENARIO)
+	if not candidate.is_empty():
+		Land.seed_new_game(candidate)
+	if not replace_world(candidate):
 		push_error("Initial scenario is invalid")
 
 func advance_days(days: int) -> void:

@@ -6,6 +6,7 @@ const Population = preload("res://core/population.gd")
 const Inheritance = preload("res://core/inheritance.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
+const Land = preload("res://core/land_market.gd")
 const Regions = preload("res://core/region_economy.gd")
 const RegionMap = preload("res://ui/region_map.gd")
 var selected_region := -1
@@ -142,7 +143,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.3c · 人物分层", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.4a · 地产市场", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -448,13 +449,14 @@ func geography() -> void:
     var info = panel(content)
     info.add_child(text_label(str(region["name"]), 26, GOLD))
     info.add_child(text_label("登记人口 %d人 · 在册家庭 %d户 · 聚落 %d处" % [data["population"], data["households"], data["settlements"]]))
+    info.add_child(text_label("独立居民 %d人 · 民户 %d户" % [data["local_population"], data["local_households"]], 16))
     info.add_child(text_label("登记耕地 %d亩 · 本族关联地产 %d亩 · 地产 %d项" % [data["land"], data["player_land"], data["holdings"]]))
     var legal := World.entity("polities", int(region["legal_polity_id"]))
     var actual := World.entity("polities", int(region["controlling_polity_id"]))
     info.add_child(text_label("法定归属：%s | 实际控制：%s" % [legal.get("name", "无"), actual.get("name", "无")], 16, MUTED))
     var tabs := HBoxContainer.new()
     content.add_child(tabs)
-    var tab_names := ["产业与聚落", "地方势力", "行政", "资源"]
+    var tab_names := ["产业与聚落", "地方势力", "行政", "资源", "地产市场"]
     for i in range(tab_names.size()):
         var tab := button(tab_names[i], change_region_tab.bind(i))
         tab.disabled = i == region_tab
@@ -481,7 +483,28 @@ func geography() -> void:
             content.add_child(text_label("行政职位及地方治理尚未实现。", 16, MUTED))
         3:
             content.add_child(text_label("已登记耕地：%d亩" % data["land"], 20))
-            content.add_child(text_label("未登记土地、荒地、林地、矿产总量尚未建立，不能视为可自由占有资源。", 16, MUTED))
+            content.add_child(text_label("可开发容量 %d亩 · 未开发 %d亩" % [data["land_capacity"], data["undeveloped"]]))
+            content.add_child(text_label("未开发面积不是自由产权；开荒、林矿规则待开发。", 16, MUTED))
+        4:
+            for a in Regions.assets_in(s, selected_region):
+                var offer := Land.listing(s, int(a["id"]))
+                if offer.is_empty() or offer["seller_kind"] != "local_households":
+                    continue
+                var block = panel(content)
+                block.add_child(text_label("%s · 挂牌%d亩 · %d贯/亩" % [a["name"], offer["remaining"], offer["unit_price"]], 20, GOLD))
+                var amount := SpinBox.new()
+                amount.min_value = 1
+                amount.max_value = offer["remaining"]
+                amount.step = 1
+                block.add_child(amount)
+                block.add_child(button("宗族公库购买", purchase_land.bind(int(a["id"]), amount)))
+            content.add_child(text_label("仅购买挂牌民田，资金转入卖方账户。", 16, MUTED))
+
+func purchase_land(id: int, amount: SpinBox) -> void:
+    var quantity := int(amount.value)
+    pause_time()
+    if not World.buy_land(id, quantity):
+        status_label.text = "购地失败：请检查挂牌数量和公库资金。"
 
 func change_region_tab(index: int) -> void:
     region_tab = index

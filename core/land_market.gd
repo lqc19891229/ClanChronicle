@@ -240,7 +240,7 @@ static func settle_market(s: Dictionary, day: int) -> void:
 			var account := Economy.account(s, "local_households", int(h["id"]))
 			var total := int(Economy.summary(s, "local_households", int(h["id"]))["land"])
 			var excess := maxi(0, total - int(h["workers"]) * 15)
-			var distressed := h["population"] > 0 and account["cash"] < 10 and account["grain"] < h["population"] * 200
+			var distressed = h["population"] > 0 and account["cash"] < 10 and account["grain"] < h["population"] * 200
 			var amount := maxi(excess, 5 if distressed else 0)
 			if h["population"] <= 0:
 				amount = total

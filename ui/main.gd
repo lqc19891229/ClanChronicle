@@ -1,5 +1,6 @@
 extends Control
 
+const Lineage = preload("res://core/lineage.gd")
 const Regions = preload("res://core/region_economy.gd")
 const RegionMap = preload("res://ui/region_map.gd")
 var selected_region := -1
@@ -121,7 +122,7 @@ func build_ui() -> void:
     nav.add_theme_constant_override("separation", 8)
     sidebar.add_child(nav)
     nav.add_child(text_label("宗族事务", 17, GOLD))
-    for tab in ["宗族总览", "人物名册", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
+    for tab in ["宗族总览", "人物名册", "人才库", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
         var b = button(tab, show_tab.bind(tab))
         b.toggle_mode = true
         nav_buttons[tab] = b
@@ -135,7 +136,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.1 · 区域与产业", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.2 · 宗祧与人才", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -180,6 +181,7 @@ func refresh() -> void:
     match active_tab:
         "宗族总览": overview()
         "人物名册": roster()
+        "人才库": talents()
         "房支与家庭": households()
         "家谱": genealogy()
         "财产账簿": property_book()
@@ -196,7 +198,10 @@ func overview() -> void:
     var c: Dictionary = s["clan"]
     heading(str(c["name"]), str(c["location"]))
     var summary = panel(content)
-    summary.add_child(text_label("现任族长  ·  " + World.person_name(int(c["leader_id"])), 22))
+    summary.add_child(text_label("宗祧承继人  ·  " + World.person_name(int(c["lineage_holder_id"])), 22))
+    summary.add_child(text_label("实际主事：%s%s" % [World.person_name(int(c["leader_id"])), "（摄理）" if c["regent_id"] != -1 else ""]))
+    var household := World.entity("households", int(c["core_household_id"]))
+    summary.add_child(text_label("核心家庭：" + str(household.get("name", "待承宗"))))
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
@@ -207,13 +212,15 @@ func overview() -> void:
     note.add_child(text_label("已模拟人口生命周期、家庭经济与区域地产；土地交易与建筑施工待开发。", 16, MUTED))
 
 func roster() -> void:
-    heading("人物名册", "点击人物查看六维能力、亲属及家庭归属")
+    heading("核心人物", "默认展示宗祧核心家庭；旁支人才在人才库中查看")
     var row = HBoxContainer.new()
     row.add_theme_constant_override("separation", 12)
     content.add_child(row)
     var list = panel(row)
-    list.add_child(text_label("族人及家庭成员", 19, GOLD))
+    list.add_child(text_label("核心家庭与已发现人才", 19, GOLD))
     for p in World.state["characters"]:
+        if p["death_day"] != -1 or not (Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false)):
+            continue
         var item = button("%s  ·  %d岁  ·  %s" % [str(p["name"]) + ("（已故）" if int(p.get("death_day", -1)) != -1 else ""), World.age_of(p), World.branch_name(int(p["branch_id"]))], select_person.bind(int(p["id"])))
         item.alignment = HORIZONTAL_ALIGNMENT_LEFT
         list.add_child(item)
@@ -244,6 +251,19 @@ func roster() -> void:
         r.add_child(bar)
         r.add_child(text_label(str(int(selected["skills"][i])), 18))
 
+func talents() -> void:
+    heading("宗族人才库", "每年评估旁支已有族人，不凭空增加人口")
+    var candidates := Lineage.talent_candidates(World.world_state, int(World.state["clan"]["id"]))
+    if candidates.is_empty():
+        content.add_child(text_label("暂无已发现人才。推进时间后进行年度评估。", 17, MUTED))
+    for p in candidates:
+        var block = panel(content)
+        block.add_child(text_label("%s · %s · %d岁" % [p["name"], World.branch_name(int(p["branch_id"])), World.age_of(p)], 22, GOLD))
+        block.add_child(text_label("军%d 政%d 商%d 谋%d 交%d 学%d" % p["skills"]))
+        block.add_child(button("查看人物", func():
+            selected_id = int(p["id"])
+            show_tab("人物名册")))
+
 func select_person(id: int) -> void:
     selected_id = id
     refresh()
@@ -264,7 +284,7 @@ func households() -> void:
             block.add_child(text_label("、".join(names), 16, MUTED))
 
 func genealogy() -> void:
-    heading("家谱", "简化家谱：共同先祖、三房、各房后代；配偶在人物详情中查看")
+    heading("家谱", "核心家庭与旁支重要人物；普通族人仍保留在底层数据中")
     var ancestor = panel(content)
     for p in World.state["ancestors"]:
         ancestor.add_child(text_label(str(p["name"]), 24, GOLD))
@@ -272,7 +292,9 @@ func genealogy() -> void:
         var group = panel(content)
         group.add_child(text_label("%s  /  %s" % [b["name"], World.person_name(int(b["head_id"]))], 22, GOLD))
         for p in World.state["characters"]:
-            if int(p["branch_id"]) != int(b["id"]) or int(p["father_id"]) == -1:
+            if int(p["branch_id"]) != int(b["id"]) or int(p["father_id"]) == -1 or not (Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false)):
+                continue
+            if p["death_day"] != -1 and not p.get("talent_discovered", false):
                 continue
             var depth: int = genealogy_depth(p)
             group.add_child(text_label("    ".repeat(depth - 1) + "└ " + str(p["name"]) + "  ·  父：" + World.person_name(int(p["father_id"])), 17))

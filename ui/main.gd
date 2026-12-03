@@ -1,10 +1,10 @@
 extends Control
 
-const TownshipMap = preload("res://core/township_map.gd")
-const TownshipGrid = preload("res://ui/township_grid.gd")
-var selected_township := -1
-var selected_tile := -1
-var map_layer := 0
+const Regions = preload("res://core/region_economy.gd")
+const RegionMap = preload("res://ui/region_map.gd")
+var selected_region := -1
+var region_tab := 0
+var selected_estate := -1
 const INK = Color("e9dfc8")
 const MUTED = Color("a9b2a5")
 const GOLD = Color("c5a36a")
@@ -121,7 +121,7 @@ func build_ui() -> void:
     nav.add_theme_constant_override("separation", 8)
     sidebar.add_child(nav)
     nav.add_child(text_label("宗族事务", 17, GOLD))
-    for tab in ["宗族总览", "人物名册", "房支与家庭", "家谱", "财产账簿", "国家与地区", "乡级地图", "产业经营", "纪事"]:
+    for tab in ["宗族总览", "人物名册", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
         var b = button(tab, show_tab.bind(tab))
         b.toggle_mode = true
         nav_buttons[tab] = b
@@ -135,7 +135,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.0 · 乡级地图", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.1 · 区域与产业", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -184,7 +184,6 @@ func refresh() -> void:
         "家谱": genealogy()
         "财产账簿": property_book()
         "国家与地区": geography()
-        "乡级地图": township_view()
         "产业经营": enterprises()
         "纪事": chronicle()
 
@@ -205,7 +204,7 @@ func overview() -> void:
     var note = panel(content)
     note.add_child(text_label("当前原型范围", 20, GOLD))
     note.add_child(text_label("时间推进、组织查询、产业经营、财产统计、存读档。", 18))
-    note.add_child(text_label("已模拟人口生命周期、经济与乡级地产空间；土地交易与建筑施工待开发。", 16, MUTED))
+    note.add_child(text_label("已模拟人口生命周期、家庭经济与区域地产；土地交易与建筑施工待开发。", 16, MUTED))
 
 func roster() -> void:
     heading("人物名册", "点击人物查看六维能力、亲属及家庭归属")
@@ -292,84 +291,97 @@ func genealogy_depth(person: Dictionary) -> int:
             depth += 1
     return maxi(depth, 1)
 
-func geography() -> void:
-    heading("国家与地区", "政权、行政隶属与聚落独立记录")
-    for polity in World.world_state["polities"]:
-        var block = panel(content)
-        block.add_child(text_label(str(polity["name"]), 22, GOLD))
-    for region in World.world_state["regions"]:
-        var block = panel(content)
-        block.add_child(text_label(str(region["name"]), 20, GOLD))
-        var parent = World.entity("regions", int(region["parent_id"]))
-        var legal = World.entity("polities", int(region["legal_polity_id"]))
-        var actual = World.entity("polities", int(region["controlling_polity_id"]))
-        block.add_child(text_label("上级：%s  |  法定归属：%s  |  实际控制：%s" % [parent.get("name", "无"), legal.get("name", "无"), actual.get("name", "无")]))
-        for settlement in World.world_state["settlements"]:
-            if int(settlement["region_id"]) == int(region["id"]):
-                block.add_child(text_label("聚落：" + str(settlement["name"]), 16, MUTED))
+func select_region(id: int) -> void:
+    selected_region = id
+    selected_estate = -1
+    refresh()
 
-func township_view() -> void:
-    heading("乡级地图", "每格5亩 · 单格唯一产权 · 点击地块查看详情")
+func geography() -> void:
+    heading("国家与地区", "区域地图 · 聚落与产业据点 · 不管理土地格子")
     var s: Dictionary = World.world_state
-    var maps: Array = s["township_maps"]
-    if maps.is_empty():
+    var region := World.entity("regions", selected_region)
+    if selected_region != -1 and region.is_empty():
+        selected_region = -1
+    var navigation := HBoxContainer.new()
+    content.add_child(navigation)
+    navigation.add_child(button("全国", select_region.bind(-1)))
+    var chain: Array = []
+    var current := region
+    while not current.is_empty():
+        chain.push_front(current)
+        current = World.entity("regions", int(current["parent_id"]))
+    for item in chain:
+        navigation.add_child(button(str(item["name"]), select_region.bind(int(item["id"]))))
+    var children: Array = []
+    for item in s["regions"]:
+        if item["parent_id"] == selected_region:
+            children.append(item)
+    if not children.is_empty():
+        var map := RegionMap.new()
+        map.configure(children, -1, get_theme_default_font())
+        map.region_selected.connect(select_region)
+        content.add_child(map)
+        content.add_child(text_label("行政示意图：点击区域进入详情，位置暂不代表真实地理。", 15, MUTED))
+    if selected_region == -1:
+        for polity in s["polities"]:
+            content.add_child(text_label(str(polity["name"]), 22, GOLD))
         return
-    var selector := OptionButton.new()
-    var selected_map := 0
-    for i in range(maps.size()):
-        selector.add_item(str(World.entity("regions", int(maps[i]["township_id"])).get("name", "乡")))
-        if maps[i]["township_id"] == selected_township:
-            selected_map = i
-    selector.select(selected_map)
-    selected_township = int(maps[selected_map]["township_id"])
-    selector.item_selected.connect(func(i):
-        selected_township = int(maps[i]["township_id"])
-        selected_tile = -1
-        refresh())
-    content.add_child(selector)
-    var m: Dictionary = maps[selected_map]
-    var lookup := TownshipMap.asset_index(s, selected_township)
-    var houses: Dictionary = {}
-    for h in s["households"]:
-        houses[h["id"]] = World.entity("branches", int(h["branch_id"])).get("clan_id", -1)
-    var layer := OptionButton.new()
-    for name in ["地形与用途", "产权归属", "里行政分区"]:
-        layer.add_item(name)
-    layer.select(map_layer)
-    content.add_child(layer)
-    content.add_child(text_label("80×64格 · 25,600亩 · 已登记地产格 %d" % lookup.size(), 16, MUTED))
-    var detail := text_label("请选择地块", 16)
-    detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    content.add_child(detail)
-    var viewport := ScrollContainer.new()
-    viewport.custom_minimum_size = Vector2(0, 480)
-    viewport.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    content.add_child(viewport)
-    var grid := TownshipGrid.new()
-    grid.configure(m, lookup, int(s["player_clan_id"]), houses)
-    grid.layer = map_layer
-    grid.selected = selected_tile
-    viewport.add_child(grid)
-    layer.item_selected.connect(func(i):
-        map_layer = i
-        grid.layer = i
-        grid.queue_redraw())
-    var update_detail := func(i):
-        selected_tile = i
-        var tile: Dictionary = m["tiles"][i]
-        var a: Dictionary = lookup.get(i, {})
-        var owner := "未登记产权"
-        var area := 5
-        if not a.is_empty():
-            owner = str(World.entity(str(a["owner_kind"]), int(a["owner_id"])).get("name", "未知"))
-            if i == a["tile_indices"][-1] and int(a["legacy_partial_area"]) > 0:
-                area = int(a["legacy_partial_area"])
-        var terrain_names := {"plain":"平地","forest":"林地","mountain":"山地","water":"水域"}
-        var use_names := {"wild":"荒地","farmland":"耕地","settlement":"聚落","forest":"林地","mountain":"山地","water":"水域"}
-        detail.text = "(%d, %d) · %s · %s | 所属里：%s | 地产面积：%d亩 | 产权：%s | 肥力：%d | 建筑：%d" % [i % 80, floori(float(i) / 80), terrain_names.get(tile["terrain"], ""), use_names.get(tile["land_use"], ""), World.entity("regions", int(tile["li_id"])).get("name", ""), area, owner, tile["fertility"], tile["building_ids"].size()]
-    grid.tile_selected.connect(update_detail)
-    if selected_tile >= 0 and selected_tile < m["tiles"].size():
-        update_detail.call(selected_tile)
+    var data := Regions.summary(s, selected_region)
+    var info = panel(content)
+    info.add_child(text_label(str(region["name"]), 26, GOLD))
+    info.add_child(text_label("登记人口 %d人 · 在册家庭 %d户 · 聚落 %d处" % [data["population"], data["households"], data["settlements"]]))
+    info.add_child(text_label("登记耕地 %d亩 · 本族关联地产 %d亩 · 地产 %d项" % [data["land"], data["player_land"], data["holdings"]]))
+    var legal := World.entity("polities", int(region["legal_polity_id"]))
+    var actual := World.entity("polities", int(region["controlling_polity_id"]))
+    info.add_child(text_label("法定归属：%s | 实际控制：%s" % [legal.get("name", "无"), actual.get("name", "无")], 16, MUTED))
+    var tabs := HBoxContainer.new()
+    content.add_child(tabs)
+    var tab_names := ["产业与聚落", "地方势力", "行政", "资源"]
+    for i in range(tab_names.size()):
+        var tab := button(tab_names[i], change_region_tab.bind(i))
+        tab.disabled = i == region_tab
+        tabs.add_child(tab)
+    match region_tab:
+        0:
+            for settlement in s["settlements"]:
+                if Regions.within(s, int(settlement["region_id"]), selected_region):
+                    content.add_child(text_label("聚落：" + str(settlement["name"]), 20, GOLD))
+            for a in Regions.assets_in(s, selected_region):
+                var owner := World.entity(str(a["owner_kind"]), int(a["owner_id"]))
+                var block = panel(content)
+                block.add_child(button("%s · %d亩 · %s" % [a["name"], a["area"], owner.get("name", "未知")], select_estate.bind(int(a["id"]))))
+                if selected_estate == a["id"]:
+                    estate_detail(block, a)
+        1:
+            for id in data["by_clan"]:
+                var clan := World.entity("clans", int(id))
+                content.add_child(text_label("%s · 登记地产%d亩" % [clan.get("name", "其他产权主体"), data["by_clan"][id]]))
+            content.add_child(text_label("地产占比不等于行政权或社会影响力；影响力尚未模拟。", 16, MUTED))
+        2:
+            for item in children:
+                content.add_child(button(str(item["name"]), select_region.bind(int(item["id"]))))
+            content.add_child(text_label("行政职位及地方治理尚未实现。", 16, MUTED))
+        3:
+            content.add_child(text_label("已登记耕地：%d亩" % data["land"], 20))
+            content.add_child(text_label("未登记土地、荒地、林地、矿产总量尚未建立，不能视为可自由占有资源。", 16, MUTED))
+
+func change_region_tab(index: int) -> void:
+    region_tab = index
+    refresh()
+
+func select_estate(id: int) -> void:
+    selected_estate = id if selected_estate != id else -1
+    refresh()
+
+func estate_detail(block: VBoxContainer, asset: Dictionary) -> void:
+    var settlement := World.entity("settlements", int(asset["settlement_id"]))
+    block.add_child(text_label("所在聚落：%s · 面积：%d亩" % [settlement.get("name", "未知"), asset["area"]], 16))
+    for e in World.world_state["enterprises"]:
+        if e["asset_id"] != asset["id"]:
+            continue
+        block.add_child(text_label("%s · 管事：%s · 自耕" % [e["name"], World.person_name(int(e["manager_id"]))]))
+        block.add_child(text_label("最近秋收：%.2f石" % (float(e["last_harvest"]) / 400.0)))
+        block.add_child(text_label("设施：尚未开放建设（粮仓、灌溉等为后续功能）", 16, MUTED))
 
 func property_book() -> void:
     heading("财产账簿", "公产与家庭财产分别统计；可在产业面板提供救济")

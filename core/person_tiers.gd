@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Derived tiers: no duplicated identity or population.
 static func mark(ids: Dictionary, id: int) -> void:
 	if id > 0:
@@ -52,11 +53,13 @@ static func build(s: Dictionary) -> Dictionary:
 			result[id] = "A"
 		else:
 			result[id] = "B"
+	for p in s.get("character_archive", []):
+		result[p["id"]] = "H"
 	return result
 
 static func counts(s: Dictionary, clan_id: int, tiers: Dictionary) -> Dictionary:
 	var result := {"S": 0, "A": 0, "B": 0, "C": 0, "H": 0}
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if p["clan_id"] == clan_id:
 			result[tiers[p["id"]]] += 1
 	var branches: Dictionary = {}
@@ -74,10 +77,10 @@ static func counts(s: Dictionary, clan_id: int, tiers: Dictionary) -> Dictionary
 static func behavior_due(tier: String, day: int) -> bool:
 	return day > 0 and day % 30 == 0 and (tier in ["S", "A"] or (tier == "B" and day % 90 == 0))
 
-## Logical archive: original records retained, references and IDs unchanged.
+## Historical view includes any pending death batch.
 static func archive(s: Dictionary, clan_id: int) -> Array:
 	var result: Array = []
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if p["clan_id"] == clan_id and p["death_day"] != -1:
 			result.append(p)
 	result.sort_custom(func(a, b): return a["death_day"] > b["death_day"] if a["death_day"] != b["death_day"] else a["id"] < b["id"])

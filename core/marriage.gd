@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Authoritative relationship history. spouse_id remains a reciprocal wife-only compatibility cache.
 const Lineage = preload("res://core/lineage.gd")
 const Health = preload("res://core/health.gd")
@@ -116,7 +117,7 @@ static func validate(s: Dictionary) -> bool:
 			concubines[man["id"]] = int(concubines.get(man["id"], 0)) + 1
 			if concubines[man["id"]] > 2:
 				return false
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if p["spouse_id"] != cache.get(p["id"], -1):
 			return false
 	return true

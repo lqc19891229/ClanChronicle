@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
@@ -39,11 +40,13 @@ static func next_id(s: Dictionary, kind: String) -> int:
 	for p in s[kind]:
 		n = maxi(n, int(p["id"]))
 	if kind == "characters":
-		for p in s["ancestors"]:
+		for p in s["ancestors"] + s.get("character_archive", []):
 			n = maxi(n, int(p["id"]))
 	return n + 1
 
 static func lookup(s: Dictionary, kind: String, id: int) -> Dictionary:
+	if kind == "characters":
+		return Archive.find(s, id)
 	for p in s[kind]:
 		if int(p["id"]) == id:
 			return p
@@ -389,7 +392,7 @@ static func close_extinct(s: Dictionary) -> void:
 			continue
 		var former: Dictionary = {}
 		var parents: Dictionary = {}
-		for p in s["characters"]:
+		for p in Archive.all(s):
 			if p["household_id"] == h["id"]:
 				former[p["id"]] = true
 				for parent_id in [p["father_id"], p["mother_id"]]:
@@ -450,7 +453,7 @@ static func settle(s: Dictionary, day: int) -> void:
 		if (not Marriage.has_wife(s, int(p["id"])) if p["sex"] == "男" else Marriage.active_for(s, int(p["id"])).is_empty()) and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
 			marry(s, p, day)
 	var latest_birth: Dictionary = {}
-	for child in s["characters"]:
+	for child in Archive.all(s):
 		var mother_id := int(child["mother_id"])
 		if mother_id != -1:
 			latest_birth[mother_id] = maxi(int(latest_birth.get(mother_id, -1000000)), int(child["birth_day"]))
@@ -486,3 +489,4 @@ static func settle(s: Dictionary, day: int) -> void:
 	Lineage.evaluate_talents(s, day)
 	materialize_group_talents(s, day)
 	repair_heads(s)
+	Archive.compact(s)

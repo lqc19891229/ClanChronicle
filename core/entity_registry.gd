@@ -7,6 +7,7 @@ func rebuild(state: Dictionary) -> bool:
 	for kind in ["polities", "regions", "settlements", "clans", "branches", "households", "characters"]:
 		var records: Array = state[kind].duplicate()
 		if kind == "characters":
+			records.append_array(state.get("character_archive", []))
 			records.append_array(state["ancestors"])
 		var index: Dictionary = {}
 		for record in records:

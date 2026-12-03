@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Personal estate only; household joint property and clan property are not the deceased's estate.
 const Economy = preload("res://core/economy.gd")
 const Lineage = preload("res://core/lineage.gd")
@@ -13,7 +14,7 @@ static func next_id(s: Dictionary, kind: String) -> int:
 ## Biological descent for private estate, ritual adoption does not erase biological rights.
 static func sons_of(s: Dictionary, p: Dictionary) -> Array:
 	var sons: Array = []
-	for q in s["characters"]:
+	for q in Archive.all(s):
 		if q["sex"] == "男" and p["id"] in [q["father_id"], q["mother_id"]] and q["clan_id"] == p["clan_id"]:
 			sons.append(q)
 	sons.sort_custom(Lineage.son_order)

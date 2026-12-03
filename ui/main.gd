@@ -1,5 +1,6 @@
 extends Control
 
+const Population = preload("res://core/population.gd")
 const Inheritance = preload("res://core/inheritance.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
@@ -138,7 +139,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.2b · 析产与承宗", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.3a · 人口分层与人才", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -209,6 +210,11 @@ func overview() -> void:
         if Lineage.can_adopt(World.world_state, holder, p):
             summary.add_child(button("过继承宗：" + str(p["name"]), arrange_adoption.bind(int(p["id"]))))
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
+    var demographics := Population.clan_summary(World.world_state, int(c["id"]))
+    var population = panel(content)
+    population.add_child(text_label("人口结构", 20, GOLD))
+    population.add_child(text_label("核心 %d人 · 旁支人才 %d人 · 普通族人 %d人" % [demographics["core"], demographics["talents"], demographics["ordinary"]]))
+    population.add_child(text_label("未成年 %d · 成年 %d · 60岁以上 %d · 历史记录 %d" % [demographics["children"], demographics["adults"], demographics["elders"], demographics["historical"]], 16, MUTED))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
     assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %s石" % [int(c["land"]), int(c["cash"]), "%.2f" % (float(c["grain"]) / 400.0)], 20))
@@ -280,7 +286,7 @@ func roster() -> void:
         r.add_child(text_label(str(int(selected["skills"][i])), 18))
 
 func talents() -> void:
-    heading("宗族人才库", "每年评估旁支已有族人，不凭空增加人口")
+    heading("宗族人才库", "成年时生成一次能力；每年评估旁支已有族人，不增加人口")
     var candidates := Lineage.talent_candidates(World.world_state, int(World.state["clan"]["id"]))
     if candidates.is_empty():
         content.add_child(text_label("暂无已发现人才。推进时间后进行年度评估。", 17, MUTED))
@@ -315,6 +321,7 @@ func select_person(id: int) -> void:
 
 func households() -> void:
     heading("房支与家庭", "家庭资产独立于宗族公产")
+    var members_by_house := Population.living_by_house(World.world_state)
     for b in World.state["branches"]:
         var block = panel(content)
         block.add_child(text_label("%s  ·  主事：%s" % [b["name"], World.person_name(int(b["head_id"]))], 21, GOLD))
@@ -322,10 +329,10 @@ func households() -> void:
             if int(h["branch_id"]) != int(b["id"]):
                 continue
             var names: PackedStringArray = []
-            for p in World.state["characters"]:
-                if int(p["household_id"]) == int(h["id"]) and int(p.get("death_day", -1)) == -1:
+            for p in members_by_house.get(h["id"], []):
+                if Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false) or p["id"] == h["head_id"]:
                     names.append(str(p["name"]))
-            block.add_child(text_label("%s  |  %d人  |  田地%d亩" % [h["name"], names.size(), int(h["land"])]))
+            block.add_child(text_label("%s  |  %d人  |  田地%d亩" % [h["name"], members_by_house.get(h["id"], []).size(), int(h["land"])]))
             block.add_child(text_label("、".join(names), 16, MUTED))
 
 func genealogy() -> void:

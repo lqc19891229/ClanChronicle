@@ -1,6 +1,7 @@
 extends RefCounted
 ## Schema v2: independent polity, administrative geography and kinship.
-const VERSION = 11
+const VERSION = 12
+const Population = preload("res://core/population.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Regions = preload("res://core/region_economy.gd")
@@ -16,14 +17,16 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	version = int(version)
 	if version == VERSION:
 		return s
+	if version == 11:
+		return Population.migrate(s) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) else {}
 	if version == 10:
-		return Lineage.upgrade_adoption(s) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) else {}
+		return Population.migrate(Lineage.upgrade_adoption(s)) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) else {}
 	if version == 9:
-		return Lineage.upgrade_adoption(Marriage.migrate(s)) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) else {}
+		return Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(s))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) else {}
 	if version == 8:
-		return Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(s))) if validate_v6(s) and Regions.validate(s) else {}
+		return Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(s)))) if validate_v6(s) and Regions.validate(s) else {}
 	if version in [6, 7]:
-		return Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(s)))) if validate_v6(s) else {}
+		return Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(s))))) if validate_v6(s) else {}
 	if version == 5:
 		return upgrade_v6(s)
 	if version == 4:
@@ -76,7 +79,7 @@ static func upgrade_v6(s: Dictionary) -> Dictionary:
 		if Life.lookup(result, "assets", int(e["asset_id"])).is_empty():
 			return {}
 	Life.repair_heads(result)
-	return Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(result)))) if validate_v6(result) else {}
+	return Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(result))))) if validate_v6(result) else {}
 
 ## Godot JSON parses numbers as floats. Normalize whole numbers before
 ## array membership, ID comparison and schema migration.
@@ -111,7 +114,7 @@ static func valid_int(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value))
 
 static func validate_base(s: Dictionary) -> bool:
-	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11] or not valid_int(s.get("day")) or s["day"] < 0:
+	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] or not valid_int(s.get("day")) or s["day"] < 0:
 		push_warning("validate_base: if not valid_int(s.get(\"schema_version\")) or int(s[\"schema_version\"]) not in [2, 3] or not valid_int(s.get(\"day\")) or s[\"day\"] < 0:")
 		return false
 	for key in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "ancestors"]:
@@ -241,10 +244,10 @@ static func validate_base(s: Dictionary) -> bool:
 	return true
 
 static func validate(s: Dictionary) -> bool:
-	return s.get("schema_version") == VERSION and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s)
+	return s.get("schema_version") == VERSION and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s)
 
 static func validate_v6(s: Dictionary) -> bool:
-	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11] or not validate_base(s):
+	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11, 12] or not validate_base(s):
 		push_warning("validate: if s.get(\"schema_version\") != VERSION or not validate_base(s):")
 		return false
 	if not valid_int(s.get("last_lifecycle_day")) or s["last_lifecycle_day"] < 0 or s["last_lifecycle_day"] > s["day"] or int(s["last_lifecycle_day"]) % 30 != 0:

@@ -156,10 +156,22 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 		if a["owner_kind"] != "households" or a["owner_id"] != h["id"]:
 			continue
 		var area := floori(float(a["area"]) * members.size() / total)
+		var moved_tiles: Array = []
+		if a.has("tile_indices"):
+			var count := floori(float(area) / 5.0)
+			if count <= 0:
+				continue
+			# Keep the last tile (possibly a legacy residual) with the original household.
+			moved_tiles = a["tile_indices"].slice(0, count)
+			a["tile_indices"] = a["tile_indices"].slice(count)
+			area = count * 5
 		if area <= 0:
 			continue
 		a["area"] -= area
-		var part: Dictionary = a.duplicate()
+		var part: Dictionary = a.duplicate(true)
+		if part.has("tile_indices"):
+			part["tile_indices"] = moved_tiles
+			part["legacy_partial_area"] = 0
 		part["id"] = next_id(s, "assets")
 		part["owner_id"] = id
 		part["area"] = area

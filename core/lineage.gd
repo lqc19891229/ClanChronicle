@@ -14,6 +14,62 @@ static func living(p: Dictionary) -> bool:
 static func eligible(p: Dictionary, clan_id: int) -> bool:
 	return not p.is_empty() and p["clan_id"] == clan_id and p["sex"] == "男" and p.get("birth_status", "unknown") != "married_in"
 
+static func ritual_parent(p: Dictionary) -> int:
+	return int(p.get("adoptive_father_id", -1)) if int(p.get("adoptive_father_id", -1)) != -1 else int(p["father_id"])
+
+static func can_adopt(s: Dictionary, father: Dictionary, child: Dictionary) -> bool:
+	if not living(father) or not living(child) or not eligible(child, int(father["clan_id"])) or father["id"] == child["id"]:
+		return false
+	if father["sex"] != "男" or Health.age(father, int(s["day"])) < 30 or Health.age(child, int(s["day"])) >= 18 or father["birth_day"] >= child["birth_day"]:
+		return false
+	if child.get("adoptive_father_id", -1) != -1 or child["household_id"] == father["household_id"] or child["branch_id"] == father["branch_id"]:
+		return false
+	if father["birth_day"] + 18 * 360 > child["birth_day"]:
+		return false
+	for q in descendants(s, int(father["id"]), int(father["clan_id"])):
+		if living(q):
+			return false
+	for q in descendants(s, int(child["id"]), int(father["clan_id"])):
+		if q["id"] == father["id"]:
+			return false
+	return true
+
+static func adopt(s: Dictionary, father: Dictionary, child: Dictionary) -> bool:
+	if not can_adopt(s, father, child):
+		return false
+	# Ritual adoption only; residence and natal parent links remain intact.
+	child["adoptive_father_id"] = father["id"]
+	s["chronicle"].append({"day": s["day"], "text": "%s过继%s承宗（保留生父母与原户）" % [father["name"], child["name"]]})
+	return true
+
+static func upgrade_adoption(s: Dictionary) -> Dictionary:
+	if s.is_empty():
+		return {}
+	for p in s["characters"]:
+		p["adoptive_father_id"] = -1
+	s["schema_version"] = 11
+	return s
+
+static func validate_adoption(s: Dictionary) -> bool:
+	for p in s["characters"]:
+		if not p.get("adoptive_father_id") is int:
+			return false
+		var id := int(p["adoptive_father_id"])
+		if id == -1:
+			continue
+		var father := person(s, id)
+		if father.is_empty() or father["clan_id"] != p["clan_id"] or father["sex"] != "男" or not eligible(p, int(father["clan_id"])) or father["birth_day"] + 18 * 360 > p["birth_day"]:
+			return false
+		var current := father
+		var seen: Dictionary = {}
+		seen[p["id"]] = true
+		while not current.is_empty():
+			if seen.has(current["id"]):
+				return false
+			seen[current["id"]] = true
+			current = person(s, ritual_parent(current))
+	return true
+
 static func older(a: Dictionary, b: Dictionary) -> bool:
 	if a["birth_day"] != b["birth_day"]:
 		return a["birth_day"] < b["birth_day"]
@@ -29,7 +85,7 @@ static func descendants(s: Dictionary, root: int, clan_id: int) -> Array:
 	var children: Dictionary = {}
 	for p in s["characters"]:
 		if eligible(p, clan_id):
-			var parent := int(p["father_id"])
+			var parent := ritual_parent(p)
 			if not children.has(parent):
 				children[parent] = []
 			children[parent].append(p)
@@ -60,7 +116,7 @@ static func successor(s: Dictionary, clan: Dictionary, root: int) -> int:
 		for p in descendants(s, int(current["id"]), clan_id):
 			if living(p):
 				return int(p["id"])
-		var parent_id := int(current["father_id"])
+		var parent_id := ritual_parent(current)
 		if parent_id == -1:
 			break
 		for p in descendants(s, parent_id, clan_id):

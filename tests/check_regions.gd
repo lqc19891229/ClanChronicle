@@ -13,7 +13,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 10, "schema 10")
+	check(s["schema_version"] == 11, "schema 11")
 	var data := Regions.summary(s, 4)
 	check(data["land"] == 320 and data["player_land"] == 320, "regional land")
 	check(data["population"] == 24 and data["households"] == 6, "regional population")
@@ -31,7 +31,8 @@ func _initialize() -> void:
 	check(migrated["accounts"] == s["accounts"], "accounts conserved")
 	check(migrated["assets"] == s["assets"], "assets conserved")
 	var p: Dictionary = s["characters"][2]
-	Life.marry(s, p, 0)
+	s["day"] = 7 * 360
+	Life.marry(s, p, int(s["day"]))
 	check(Life.split(s, p), "split")
 	check(Regions.summary(s, 4)["land"] == 320, "split land conservation")
 	check(Schema.validate(s), "split validity")

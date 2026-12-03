@@ -1,5 +1,6 @@
 extends RefCounted
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
+const Population = preload("res://core/population.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Inheritance = preload("res://core/inheritance.gd")
 const Lineage = preload("res://core/lineage.gd")
@@ -67,6 +68,7 @@ static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: Str
 	p["birth_status"] = "wife" if father != -1 and mother != -1 else "married_in"
 	p["talent_discovered"] = false
 	p["adoptive_father_id"] = -1
+	p["potential_assessed"] = birth != s["day"]
 	s["characters"].append(p)
 	new_account(s, "characters", id)
 	return p
@@ -248,7 +250,7 @@ static func settle(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s.get("last_lifecycle_day", 0)):
 		return
 	s["last_lifecycle_day"] = day
-	var snapshot: Array = s["characters"].duplicate()
+	var snapshot: Array = Population.active(s)
 	snapshot.sort_custom(func(a, b): return a["id"] < b["id"])
 	# Separate all mortality from marriage and birth; use stable ID order.
 	for p in snapshot:
@@ -264,6 +266,7 @@ static func settle(s: Dictionary, day: int) -> void:
 		var years := age(p, day)
 		if years >= 18 and p["occupation"] == "幼童":
 			p["occupation"] = "农户"
+		Lineage.assess_potential(p, day)
 		if (not Marriage.has_wife(s, int(p["id"])) if p["sex"] == "男" else Marriage.active_for(s, int(p["id"])).is_empty()) and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
 			marry(s, p, day)
 	var latest_birth: Dictionary = {}

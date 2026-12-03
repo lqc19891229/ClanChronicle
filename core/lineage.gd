@@ -204,6 +204,21 @@ static func talent_candidates(s: Dictionary, clan_id: int) -> Array:
 		return av > bv if av != bv else a["id"] < b["id"])
 	return result
 
+## One-time coming-of-age ability generation; no re-roll on discovery.
+## Preserve earlier adults, generate deterministic variation for new generations.
+static func assess_potential(p: Dictionary, day: int) -> void:
+	if not living(p) or p.get("potential_assessed", true) or Health.age(p, day) < 18:
+		return
+	var environment := floori((float(p["health"]) + float(p["nutrition"])) / 20.0)
+	for i in range(6):
+		var hash_value := ("%d:%d:ability" % [p["id"], i]).sha256_text().substr(0, 8).hex_to_int()
+		# Base 15..65; health/nutrition adjustment 0..10; rare aptitude bonus 15.
+		var ability := 15 + hash_value % 51 + environment
+		if hash_value % 100 < 5:
+			ability += 15
+		p["skills"][i] = clampi(maxi(int(p["skills"][i]), ability), 0, 100)
+	p["potential_assessed"] = true
+
 static func evaluate_talents(s: Dictionary, day: int) -> void:
 	if not s.has("last_talent_year") or day % 360 != 0:
 		return

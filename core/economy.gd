@@ -1,5 +1,6 @@
 extends RefCounted
 ## Integer grain (shi), cash (guan), land (mu). No implicit market creation of cash.
+const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
 const Health = preload("res://core/health.gd")
 const Household = preload("res://core/household.gd")
@@ -85,6 +86,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 		return
 	s["last_economy_day"] = day
 	var by_house := Household.group_members(s)
+	var anonymous_by_house := Anonymous.groups_by_house(s)
 	var cohorts_by_house: Dictionary = {}
 	for id in by_house:
 		cohorts_by_house[id] = Population.cohorts(by_house[id], day)
@@ -101,7 +103,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 		person_by_id[p["id"]] = p
 	var public_share := clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
 	for h in s["households"]:
-		var labor := Population.cohort_labor(cohorts_by_house.get(h["id"], []), day)
+		var labor := Population.cohort_labor(cohorts_by_house.get(h["id"], []), day) + Anonymous.labor(anonymous_by_house.get(h["id"], []), day)
 		var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
 		pools[h["id"]] = labor * (1.0 - public_share)
 		public_pools[clan_id] = float(public_pools.get(clan_id, 0.0)) + labor * public_share
@@ -135,7 +137,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	var claims: Dictionary = {}
 	for h in s["households"]:
 		var id := int(h["id"])
-		var demand := Population.cohort_demand(cohorts_by_house.get(id, []), day)
+		var demand := Population.cohort_demand(cohorts_by_house.get(id, []), day) + Anonymous.demand(anonymous_by_house.get(id, []), day)
 		demands[id] = demand
 		var shortfall := maxi(0, demand - int(account(s, "households", id)["grain"]))
 		if shortfall > 0:
@@ -169,6 +171,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 		var supplied := mini(demand, int(a["grain"]))
 		record(s, a, "grain", -supplied, "家庭口粮", day)
 		Population.feed(cohorts_by_house.get(id, []), float(supplied) / demand)
+		Anonymous.feed(anonymous_by_house.get(id, []), float(supplied) / demand)
 		if supplied < demand:
 			s["chronicle"].append({"day": day, "text": "%s缺粮%s石" % [h["name"], grain_text(demand - supplied)]})
 

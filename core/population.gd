@@ -1,6 +1,7 @@
 extends RefCounted
 ## Transient cohort index. Named characters remain the sole population authority.
 ## No stored duplicate population and no lost genealogy; anonymous groups are a later migration.
+const Anonymous = preload("res://core/anonymous_population.gd")
 const Health = preload("res://core/health.gd")
 
 static func living_by_house(s: Dictionary) -> Dictionary:
@@ -51,7 +52,7 @@ static func feed(groups: Array, ratio: float) -> void:
 			p["nutrition"] = sample["nutrition"]
 
 static func clan_summary(s: Dictionary, clan_id: int) -> Dictionary:
-	var result := {"living": 0, "historical": 0, "core": 0, "talents": 0, "ordinary": 0, "children": 0, "adults": 0, "elders": 0}
+	var result := {"living": 0, "historical": 0, "core": 0, "talents": 0, "ordinary": 0, "anonymous": 0, "children": 0, "adults": 0, "elders": 0}
 	var core_id := -1
 	for clan in s["clans"]:
 		if clan["id"] == clan_id:
@@ -73,6 +74,18 @@ static func clan_summary(s: Dictionary, clan_id: int) -> Dictionary:
 		var age := Health.age(p, int(s["day"]))
 		var category := "children" if age < 18 else ("adults" if age < 60 else "elders")
 		result[category] += 1
+	for g in s.get("population_groups", []):
+		var h := Anonymous.find(s, "households", int(g["household_id"]))
+		var b := Anonymous.find(s, "branches", int(h.get("branch_id", -1)))
+		if b.get("clan_id", -1) != clan_id:
+			continue
+		var n := int(g["count"])
+		result["living"] += n
+		result["anonymous"] += n
+		result["ordinary"] += n
+		var age := Health.age(g, int(s["day"]))
+		var category := "children" if age < 18 else ("adults" if age < 60 else "elders")
+		result[category] += n
 	return result
 
 static func migrate(s: Dictionary) -> Dictionary:

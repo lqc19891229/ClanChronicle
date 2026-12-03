@@ -13,7 +13,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 12, "schema 12")
+	check(s["schema_version"] == 13, "schema 13")
 	var data := Regions.summary(s, 4)
 	check(data["land"] == 320 and data["player_land"] == 320, "regional land")
 	check(data["population"] == 24 and data["households"] == 6, "regional population")

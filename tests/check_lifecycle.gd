@@ -13,7 +13,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 12, "v12 migration")
+	check(s["schema_version"] == 13, "v13 migration")
 	var clock = Clock.new()
 	clock.month_started.connect(func(day): Life.settle(s, day))
 	for year in range(100):

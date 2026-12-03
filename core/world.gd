@@ -67,6 +67,29 @@ func arrange_marriage(person_id: int, kind: String) -> bool:
 	Economy.record(candidate, account, "cash", -cost, "婚姻费用", int(candidate["day"]))
 	return replace_world(candidate)
 
+func arrange_adoption(child_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	var clan := Life.lookup(candidate, "clans", int(candidate["player_clan_id"]))
+	var father := Lineage.person(candidate, int(clan["lineage_holder_id"]))
+	var child := Lineage.person(candidate, child_id)
+	if not Lineage.adopt(candidate, father, child):
+		return false
+	return replace_world(candidate)
+
+func arrange_partition(person_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	var p := Lineage.person(candidate, person_id)
+	if not Lineage.living(p) or p["clan_id"] != candidate["player_clan_id"] or not Lineage.is_core(candidate, p):
+		return false
+	if not Life.split(candidate, p):
+		return false
+	Life.repair_heads(candidate)
+	return replace_world(candidate)
+
 func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))
 	clock.month_started.connect(func(day):

@@ -9,26 +9,69 @@ static func next_id(s: Dictionary, kind: String) -> int:
 		id = maxi(id, int(item["id"]) + 1)
 	return id
 
-static func eligible_sons(s: Dictionary, p: Dictionary) -> Array:
+## Each surviving son or surviving male descendant line receives one share.
+## Biological descent for private estate, ritual adoption does not erase biological rights.
+static func sons_of(s: Dictionary, p: Dictionary) -> Array:
 	var sons: Array = []
 	for q in s["characters"]:
-		if Lineage.living(q) and q["sex"] == "男" and p["id"] in [q["father_id"], q["mother_id"]] and q["clan_id"] == p["clan_id"]:
+		if q["sex"] == "男" and p["id"] in [q["father_id"], q["mother_id"]] and q["clan_id"] == p["clan_id"]:
 			sons.append(q)
 	sons.sort_custom(Lineage.son_order)
 	return sons
 
+static func has_heirs(s: Dictionary, p: Dictionary, seen: Dictionary) -> bool:
+	if seen.has(p["id"]):
+		return false
+	if Lineage.living(p):
+		return true
+	var path := seen.duplicate()
+	path[p["id"]] = true
+	for son in sons_of(s, p):
+		if has_heirs(s, son, path):
+			return true
+	return false
+
+static func allocate_lines(s: Dictionary, p: Dictionary, amount: int, result: Dictionary, seen: Dictionary) -> void:
+	if amount <= 0 or seen.has(p["id"]):
+		return
+	var path := seen.duplicate()
+	path[p["id"]] = true
+	var lines: Array = []
+	for son in sons_of(s, p):
+		if has_heirs(s, son, path):
+			lines.append(son)
+	if lines.is_empty():
+		return
+	var unit := int(amount / lines.size())
+	var remainder := amount % lines.size()
+	for i in range(lines.size()):
+		var son: Dictionary = lines[i]
+		var share := unit + (1 if i < remainder else 0)
+		if Lineage.living(son):
+			var id := int(son["household_id"])
+			result[id] = int(result.get(id, 0)) + share
+		else:
+			allocate_lines(s, son, share, result, path)
+
 static func shares(s: Dictionary, p: Dictionary, amount: int) -> Dictionary:
 	var result: Dictionary = {}
-	var sons := eligible_sons(s, p)
-	if sons.is_empty():
+	allocate_lines(s, p, amount, result, {})
+	if result.is_empty():
 		result[p["household_id"]] = amount
-		return result
-	var unit := int(amount / sons.size())
-	var remainder := amount % sons.size()
-	for i in range(sons.size()):
-		var id := int(sons[i]["household_id"])
-		result[id] = int(result.get(id, 0)) + unit + (1 if i < remainder else 0)
 	return result
+
+## Co-resident married or unmarried sons are potential household partition lines.
+## Only a non-head son of the current head may claim a share; no repeated claims.
+## One share remains for the head/dependents, so joint household assets never all disappear.
+static func partition_count(s: Dictionary, h: Dictionary, p: Dictionary) -> int:
+	var head := Lineage.person(s, int(h["head_id"]))
+	if head.is_empty() or p["father_id"] != head["id"]:
+		return 0
+	var count := 1
+	for q in sons_of(s, head):
+		if Lineage.living(q) and q["household_id"] == h["id"] and q["id"] != head["id"]:
+			count += 1
+	return count
 
 static func settle(s: Dictionary, p: Dictionary) -> void:
 	var source := Economy.account(s, "characters", int(p["id"]))
@@ -56,4 +99,4 @@ static func settle(s: Dictionary, p: Dictionary) -> void:
 			if not first:
 				s["enterprises"].append({"id": next_id(s, "enterprises"), "name": str(part["name"]), "asset_id": part["id"], "manager_id": -1, "policy": "self_farm", "last_harvest": 0, "facilities": []})
 			first = false
-	s["chronicle"].append({"day": s["day"], "text": "%s个人遗产已按存活儿子分配至其家庭；公产及原家庭共有财产不分" % p["name"]})
+	s["chronicle"].append({"day": s["day"], "text": "%s个人遗产已按存续子系分配至各家庭；公产及原家庭共有财产不分" % p["name"]})

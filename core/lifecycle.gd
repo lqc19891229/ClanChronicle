@@ -66,6 +66,7 @@ static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: Str
 	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "skills": [20, 20, 20, 20, 20, 20]}
 	p["birth_status"] = "wife" if father != -1 and mother != -1 else "married_in"
 	p["talent_discovered"] = false
+	p["adoptive_father_id"] = -1
 	s["characters"].append(p)
 	new_account(s, "characters", id)
 	return p
@@ -130,6 +131,11 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	var clan := lookup(s, "clans", int(p["clan_id"]))
 	if clan.get("lineage_holder_id", -1) == p["id"]:
 		return false
+	if p["sex"] != "男" or age(p, int(s["day"])) < 25 or p["health"] < 50:
+		return false
+	var shares := Inheritance.partition_count(s, h, p)
+	if shares <= 1:
+		return false
 	var partners := Marriage.partners(s, int(p["id"]))
 	if partners.is_empty():
 		return false
@@ -169,12 +175,12 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	var target := new_account(s, "households", id)
 	var source := Economy.account(s, "households", int(h["id"]))
 	for resource in ["cash", "grain"]:
-		var amount := floori(float(source[resource]) * members.size() / total)
+		var amount := int(int(source[resource]) / shares)
 		Economy.transfer(s, source, target, resource, amount, "分家析产")
 	for a in s["assets"].duplicate():
 		if a["owner_kind"] != "households" or a["owner_id"] != h["id"]:
 			continue
-		var area := floori(float(a["area"]) * members.size() / total)
+		var area := int(int(a["area"]) / shares)
 		if area <= 0:
 			continue
 		a["area"] -= area
@@ -187,7 +193,7 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 		s["enterprises"].append({"id": next_id(s, "enterprises"), "asset_id": part["id"], "name": new_h["name"] + "田庄", "manager_id": p["id"], "policy": "self_farm", "last_harvest": 0, "facilities": []})
 	for q in members:
 		q["household_id"] = id
-	note(s, "%s分家，另立%d人家庭" % [p["name"], members.size()])
+	note(s, "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], members.size(), shares])
 	return true
 
 ## Archive extinct households without deleting historical IDs or ledger accounts.

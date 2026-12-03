@@ -1,5 +1,6 @@
 extends Control
 
+const Inheritance = preload("res://core/inheritance.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Regions = preload("res://core/region_economy.gd")
@@ -137,7 +138,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.2b · 婚姻与遗产", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.2b · 析产与承宗", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -203,6 +204,10 @@ func overview() -> void:
     summary.add_child(text_label("实际主事：%s%s" % [World.person_name(int(c["leader_id"])), "（摄理）" if c["regent_id"] != -1 else ""]))
     var household := World.entity("households", int(c["core_household_id"]))
     summary.add_child(text_label("核心家庭：" + str(household.get("name", "待承宗"))))
+    var holder := World.person_by_id(int(c["lineage_holder_id"]))
+    for p in s["characters"]:
+        if Lineage.can_adopt(World.world_state, holder, p):
+            summary.add_child(button("过继承宗：" + str(p["name"]), arrange_adoption.bind(int(p["id"]))))
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
@@ -240,7 +245,12 @@ func roster() -> void:
     detail.add_child(text_label(str(selected["name"]), 28, GOLD))
     detail.add_child(text_label("%s · %d岁 · %s" % [selected["sex"], World.age_of(selected), selected["occupation"]]))
     detail.add_child(text_label("健康 %d / 100 · 营养 %d / 100" % [int(selected.get("health", 90)), int(selected.get("nutrition", 90))]))
-    detail.add_child(text_label("父：%s" % World.person_name(int(selected["father_id"]))))
+    detail.add_child(text_label("生父：%s" % World.person_name(int(selected["father_id"]))))
+    if selected.get("adoptive_father_id", -1) != -1:
+        detail.add_child(text_label("承宗父：%s" % World.person_name(int(selected["adoptive_father_id"]))))
+    var household := World.entity("households", int(selected["household_id"]))
+    if Lineage.is_core(World.world_state, selected) and Inheritance.partition_count(World.world_state, household, selected) > 1 and World.age_of(selected) >= 25 and selected["sex"] == "男":
+        detail.add_child(button("申请分家析产", arrange_partition.bind(int(selected["id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
     detail.add_child(text_label("婚姻与出身", 20, GOLD))
     var status_names := {"wife": "嫡出", "concubine": "庶出", "unknown": "未知", "married_in": "婚入"}
@@ -283,6 +293,16 @@ func talents() -> void:
 func open_talent(id: int) -> void:
     selected_id = id
     show_tab("人物名册")
+
+func arrange_partition(id: int) -> void:
+    pause_time()
+    if not World.arrange_partition(id):
+        status_label.text = "分家失败：需符合婚配、年龄、宗祧及家庭条件。"
+
+func arrange_adoption(id: int) -> void:
+    pause_time()
+    if not World.arrange_adoption(id):
+        status_label.text = "过继失败：请检查宗祧子嗣和候选资格。"
 
 func arrange_marriage(id: int, kind: String) -> void:
     pause_time()

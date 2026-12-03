@@ -19,7 +19,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 8, "schema 8")
+	check(s["schema_version"] == 9, "schema 9")
 	var p: Dictionary = s["characters"][2]
 	check(Household.demand([p], 0) == 100, "adult ration exact")
 	check(Household.demand([p,p,p,p], 0) == 4 * Household.demand([p], 0), "ration additive")

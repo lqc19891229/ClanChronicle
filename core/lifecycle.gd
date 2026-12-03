@@ -1,5 +1,6 @@
 extends RefCounted
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
+const Lineage = preload("res://core/lineage.gd")
 const Health = preload("res://core/health.gd")
 const Rules = preload("res://core/simulation_rules.gd")
 const Economy = preload("res://core/economy.gd")
@@ -61,6 +62,8 @@ static func new_account(s: Dictionary, kind: String, id: int) -> Dictionary:
 static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: String, name: String, father: int = -1, mother: int = -1) -> Dictionary:
 	var id := next_id(s, "characters")
 	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "skills": [20, 20, 20, 20, 20, 20]}
+	p["birth_status"] = "wife" if father != -1 and mother != -1 else "married_in"
+	p["talent_discovered"] = false
 	s["characters"].append(p)
 	new_account(s, "characters", id)
 	return p
@@ -99,11 +102,18 @@ static func choose_head(s: Dictionary, key: String, id: int) -> int:
 	return int(best.get("id", -1))
 
 static func repair_heads(s: Dictionary) -> void:
-	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"], ["clans", "leader_id", "clan_id"]]:
+	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"]]:
 		for h in s[spec[0]]:
 			var current := lookup(s, "characters", int(h[spec[1]]))
 			if not alive(current) or age(current, int(s["day"])) < 18:
 				h[spec[1]] = choose_head(s, spec[2], int(h["id"]))
+	if s.get("schema_version", 0) >= 9:
+		Lineage.reconcile(s)
+	else:
+		for clan in s["clans"]:
+			var leader := lookup(s, "characters", int(clan["leader_id"]))
+			if not alive(leader) or age(leader, int(s["day"])) < 18:
+				clan["leader_id"] = choose_head(s, "clan_id", int(clan["id"]))
 	for e in s["enterprises"]:
 		var manager := lookup(s, "characters", int(e["manager_id"]))
 		if not alive(manager) or age(manager, int(s["day"])) < 18:
@@ -116,6 +126,9 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 		return false
 	var h := lookup(s, "households", int(p["household_id"]))
 	if h.is_empty() or h["head_id"] == p["id"]:
+		return false
+	var clan := lookup(s, "clans", int(p["clan_id"]))
+	if clan.get("lineage_holder_id", -1) == p["id"]:
 		return false
 	var spouse := lookup(s, "characters", int(p["spouse_id"]))
 	if not alive(spouse) or spouse["household_id"] != h["id"]:
@@ -264,3 +277,4 @@ static func settle(s: Dictionary, day: int) -> void:
 			split(s, p)
 	close_extinct(s)
 	repair_heads(s)
+	Lineage.evaluate_talents(s, day)

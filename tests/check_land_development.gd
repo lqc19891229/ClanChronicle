@@ -14,7 +14,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 16, "schema")
+	check(s["schema_version"] == 17, "schema")
 	Land.seed_new_game(s)
 	var old := s.duplicate(true)
 	old["schema_version"] = 15

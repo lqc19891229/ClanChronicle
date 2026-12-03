@@ -1,6 +1,7 @@
 extends RefCounted
 ## Schema v2: independent polity, administrative geography and kinship.
-const VERSION = 14
+const VERSION = 15
+const Land = preload("res://core/land_market.gd")
 const Archive = preload("res://core/person_archive.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
@@ -19,20 +20,22 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	version = int(version)
 	if version == VERSION:
 		return s
+	if version == 14:
+		return Land.upgrade(s) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) else {}
 	if version == 13:
-		return Archive.upgrade(s) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) else {}
+		return Land.upgrade(Archive.upgrade(s)) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) else {}
 	if version == 12:
-		return Archive.upgrade(Anonymous.upgrade(s)) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(s))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) else {}
 	if version == 11:
-		return Archive.upgrade(Anonymous.upgrade(Population.migrate(s))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(s)))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) else {}
 	if version == 10:
-		return Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(s)))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(s))))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) else {}
 	if version == 9:
-		return Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(s))))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(s)))))) if validate_v6(s) and Regions.validate(s) and Lineage.validate(s) else {}
 	if version == 8:
-		return Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(s)))))) if validate_v6(s) and Regions.validate(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(s))))))) if validate_v6(s) and Regions.validate(s) else {}
 	if version in [6, 7]:
-		return Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(s))))))) if validate_v6(s) else {}
+		return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(s)))))))) if validate_v6(s) else {}
 	if version == 5:
 		return upgrade_v6(s)
 	if version == 4:
@@ -85,7 +88,7 @@ static func upgrade_v6(s: Dictionary) -> Dictionary:
 		if Life.lookup(result, "assets", int(e["asset_id"])).is_empty():
 			return {}
 	Life.repair_heads(result)
-	return Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(result))))))) if validate_v6(result) else {}
+	return Land.upgrade(Archive.upgrade(Anonymous.upgrade(Population.migrate(Lineage.upgrade_adoption(Marriage.migrate(Lineage.migrate(Regions.migrate(result)))))))) if validate_v6(result) else {}
 
 ## Godot JSON parses numbers as floats. Normalize whole numbers before
 ## array membership, ID comparison and schema migration.
@@ -109,7 +112,7 @@ static func validate_legacy(s: Dictionary) -> bool:
 		push_warning("validate_legacy: if not validate_base(s):")
 		return false
 	for kind in Economy.OWNER_TYPES:
-		for owner in s[kind]:
+		for owner in s.get(kind, []):
 			for key in ["cash", "grain", "land"]:
 				if (kind in ["clans", "households"] or owner.has(key)) and (not valid_int(owner.get(key)) or owner[key] < 0):
 					push_warning("validate_legacy: if (kind in [\"clans\", \"households\"] or owner.has(key)) and (not valid_int(owner.get(key)) or owner[key] < 0):")
@@ -120,14 +123,14 @@ static func valid_int(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value))
 
 static func validate_base(s: Dictionary) -> bool:
-	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] or not valid_int(s.get("day")) or s["day"] < 0:
+	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] or not valid_int(s.get("day")) or s["day"] < 0:
 		push_warning("validate_base: if not valid_int(s.get(\"schema_version\")) or int(s[\"schema_version\"]) not in [2, 3] or not valid_int(s.get(\"day\")) or s[\"day\"] < 0:")
 		return false
 	for key in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "ancestors"]:
 		if not s.get(key) is Array:
 			push_warning("validate_base: if not s.get(key) is Array:")
 			return false
-	if s.get("schema_version") == 14 and not Archive.validate(s):
+	if s.get("schema_version") >= 14 and not Archive.validate(s):
 		return false
 	var registry = Registry.new()
 	if not registry.rebuild(s):
@@ -252,10 +255,10 @@ static func validate_base(s: Dictionary) -> bool:
 	return true
 
 static func validate(s: Dictionary) -> bool:
-	return s.get("schema_version") == VERSION and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s)
+	return s.get("schema_version") == VERSION and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) and Land.validate(s)
 
 static func validate_v6(s: Dictionary) -> bool:
-	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11, 12, 13, 14] or not validate_base(s):
+	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11, 12, 13, 14, 15] or not validate_base(s):
 		push_warning("validate: if s.get(\"schema_version\") != VERSION or not validate_base(s):")
 		return false
 	if not valid_int(s.get("last_lifecycle_day")) or s["last_lifecycle_day"] < 0 or s["last_lifecycle_day"] > s["day"] or int(s["last_lifecycle_day"]) % 30 != 0:
@@ -299,7 +302,7 @@ static func validate_v6(s: Dictionary) -> bool:
 		owners[owner] = true
 		account_ids[int(a["id"])] = true
 	for kind in Economy.OWNER_TYPES:
-		for entity in (Archive.all(s) if kind == "characters" else s[kind]):
+		for entity in (Archive.all(s) if kind == "characters" else s.get(kind, [])):
 			if not owners.has(Economy.owner_key(kind, int(entity["id"]))):
 				push_warning("validate: if not owners.has(Economy.owner_key(kind, int(entity[\"id\"]))):")
 				return false

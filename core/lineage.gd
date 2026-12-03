@@ -37,7 +37,8 @@ static func descendants(s: Dictionary, root: int, clan_id: int) -> Array:
 		children[key].sort_custom(son_order)
 	var stack: Array = children.get(root, []).duplicate()
 	stack.reverse()
-	var seen := {root: true}
+	var seen: Dictionary = {}
+	seen[root] = true
 	var result: Array = []
 	while not stack.is_empty():
 		var p: Dictionary = stack.pop_back()
@@ -111,12 +112,11 @@ static func migrate(s: Dictionary) -> Dictionary:
 		return {}
 	for p in s["characters"]:
 		# Legacy spouse/parent data cannot establish historical legal status.
-		p["birth_status"] = "unknown" if p["father_id"] != -1 or p["mother_id"] != -1 else "married_in"
-		# Existing male founders with no recorded parents may still be legitimate lineage members.
-		if p["sex"] == "男" and p["father_id"] == -1 and p["mother_id"] == -1:
+		p["birth_status"] = "unknown"
+		if p["father_id"] == -1 and p["mother_id"] == -1 and p["spouse_id"] != -1:
 			var spouse := person(s, int(p["spouse_id"]))
-			if spouse.is_empty() or spouse["father_id"] == -1:
-				p["birth_status"] = "unknown"
+			if spouse.get("father_id", -1) != -1 or spouse.get("mother_id", -1) != -1:
+				p["birth_status"] = "married_in"
 		p["talent_discovered"] = false
 	for clan in s["clans"]:
 		var leader := person(s, int(clan["leader_id"]))

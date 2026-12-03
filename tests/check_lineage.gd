@@ -32,6 +32,14 @@ func _initialize() -> void:
 	var bad := s.duplicate(true)
 	bad["clans"][0]["lineage_holder_id"] = 1
 	check(not Schema.validate(bad), "dead holder rejected")
+	var regency := Store.read(Store.SCENARIO)
+	Life.die(regency, Lineage.person(regency, 5), 0)
+	Life.die(regency, Lineage.person(regency, 1), 0)
+	Life.repair_heads(regency)
+	var rc: Dictionary = regency["clans"][0]
+	check(rc["lineage_holder_id"] == 7, "senior line grandson precedes younger son")
+	check(rc["regent_id"] != -1 and rc["leader_id"] == rc["regent_id"], "minor regency")
+	check(Schema.validate(regency), "valid regency")
 	var before := s["characters"].size()
 	s["day"] = 360
 	Lineage.evaluate_talents(s, 360)

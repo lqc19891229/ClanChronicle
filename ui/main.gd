@@ -226,10 +226,15 @@ func roster() -> void:
         list.add_child(item)
     var detail = panel(row)
     var selected: Dictionary = World.person_by_id(selected_id)
-    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]):
-        if World.state["characters"].is_empty():
+    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]) or selected.get("death_day", 0) != -1 or not (Lineage.is_core(World.world_state, selected) or selected.get("talent_discovered", false)):
+        selected = {}
+        for p in World.state["characters"]:
+            if p["death_day"] == -1 and (Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false)):
+                selected = p
+                break
+        if selected.is_empty():
+            detail.add_child(text_label("暂无可查看的核心人物或人才。"))
             return
-        selected = World.state["characters"][0]
         selected_id = int(selected["id"])
     detail.add_child(text_label(str(selected["name"]), 28, GOLD))
     detail.add_child(text_label("%s · %d岁 · %s" % [selected["sex"], World.age_of(selected), selected["occupation"]]))
@@ -260,9 +265,11 @@ func talents() -> void:
         var block = panel(content)
         block.add_child(text_label("%s · %s · %d岁" % [p["name"], World.branch_name(int(p["branch_id"])), World.age_of(p)], 22, GOLD))
         block.add_child(text_label("军%d 政%d 商%d 谋%d 交%d 学%d" % p["skills"]))
-        block.add_child(button("查看人物", func():
-            selected_id = int(p["id"])
-            show_tab("人物名册")))
+        block.add_child(button("查看人物", open_talent.bind(int(p["id"]))))
+
+func open_talent(id: int) -> void:
+    selected_id = id
+    show_tab("人物名册")
 
 func select_person(id: int) -> void:
     selected_id = id

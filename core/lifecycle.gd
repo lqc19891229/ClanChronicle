@@ -102,12 +102,18 @@ static func choose_head(s: Dictionary, key: String, id: int) -> int:
 	return int(best.get("id", -1))
 
 static func repair_heads(s: Dictionary) -> void:
-	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"], ["clans", "leader_id", "clan_id"]]:
+	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"]]:
 		for h in s[spec[0]]:
 			var current := lookup(s, "characters", int(h[spec[1]]))
 			if not alive(current) or age(current, int(s["day"])) < 18:
 				h[spec[1]] = choose_head(s, spec[2], int(h["id"]))
-	Lineage.reconcile(s)
+	if s.get("schema_version", 0) >= 9:
+		Lineage.reconcile(s)
+	else:
+		for clan in s["clans"]:
+			var leader := lookup(s, "characters", int(clan["leader_id"]))
+			if not alive(leader) or age(leader, int(s["day"])) < 18:
+				clan["leader_id"] = choose_head(s, "clan_id", int(clan["id"]))
 	for e in s["enterprises"]:
 		var manager := lookup(s, "characters", int(e["manager_id"]))
 		if not alive(manager) or age(manager, int(s["day"])) < 18:

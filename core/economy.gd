@@ -3,6 +3,7 @@ extends RefCounted
 const Health = preload("res://core/health.gd")
 const Household = preload("res://core/household.gd")
 const Rules = preload("res://core/simulation_rules.gd")
+const GRAIN_SCALE = 400
 const OWNER_TYPES = ["clans", "branches", "households", "characters", "polities"]
 
 static func owner_key(kind: String, id: int) -> String:
@@ -39,6 +40,31 @@ static func migrate(s: Dictionary) -> Dictionary:
 	s["schema_version"] = 3
 	return s
 
+## V6 keeps grain in integer 1/400-shi units (cash and land unchanged).
+static func upgrade_units(s: Dictionary) -> Dictionary:
+	if s.is_empty() or not s.get("accounts") is Array or not s.get("enterprises") is Array or not s.get("ledger") is Array:
+		return {}
+	for a in s["accounts"]:
+		if not a is Dictionary or not a.get("grain") is int or a["grain"] < 0 or a["grain"] > 22517998136852:
+			return {}
+		a["grain"] *= GRAIN_SCALE
+	for e in s["enterprises"]:
+		if not e is Dictionary or not e.get("last_harvest") is int:
+			return {}
+		e["last_harvest"] *= GRAIN_SCALE
+	for entry in s["ledger"]:
+		if not entry is Dictionary:
+			return {}
+		if entry.get("resource") == "grain":
+			if not entry.get("delta") is int:
+				return {}
+			entry["delta"] *= GRAIN_SCALE
+	s["schema_version"] = 6
+	return s
+
+static func grain_text(units: int) -> String:
+	return "%.2f" % (float(units) / GRAIN_SCALE)
+
 static func summary(s: Dictionary, kind: String, id: int) -> Dictionary:
 	var a := account(s, kind, id)
 	var land := 0
@@ -57,67 +83,91 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s["last_economy_day"]):
 		return
 	s["last_economy_day"] = day
-	# Allocate each household's labor once. Private land first; remaining labor supports public land.
+	var by_house := Household.group_members(s)
 	var pools: Dictionary = {}
+	var public_pools: Dictionary = {}
+	var clan_by_branch: Dictionary = {}
+	var asset_by_id: Dictionary = {}
+	var person_by_id: Dictionary = {}
+	for b in s["branches"]:
+		clan_by_branch[b["id"]] = b["clan_id"]
+	for a in s["assets"]:
+		asset_by_id[a["id"]] = a
+	for p in s["characters"]:
+		person_by_id[p["id"]] = p
+	var public_share := clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
 	for h in s["households"]:
-		var people := Household.members(s, int(h["id"]))
-		var key := owner_key("households", int(h["id"]))
-		pools[key] = Household.labor(people, day)
+		var labor := Household.labor(by_house.get(h["id"], []), day)
+		var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
+		pools[h["id"]] = labor * (1.0 - public_share)
+		public_pools[clan_id] = float(public_pools.get(clan_id, 0.0)) + labor * public_share
 	if day % 360 == 270:
-		for e in s["enterprises"]:
-			e["last_harvest"] = 0
 		for owner_type in ["households", "clans"]:
+			if owner_type == "clans":
+				for h in s["households"]:
+					var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
+					public_pools[clan_id] = float(public_pools.get(clan_id, 0.0)) + float(pools.get(h["id"], 0.0))
+			var pool: Dictionary = pools if owner_type == "households" else public_pools
 			for e in s["enterprises"]:
-				var asset: Dictionary = {}
-				for candidate in s["assets"]:
-					if candidate["id"] == e["asset_id"]:
-						asset = candidate
-						break
+				var asset: Dictionary = asset_by_id.get(e["asset_id"], {})
 				if asset.is_empty() or asset["owner_kind"] != owner_type:
 					continue
-				var key := owner_key(owner_type, int(asset["owner_id"]))
-				if owner_type == "clans" and not pools.has(key):
-					var available := 0.0
-					for h in s["households"]:
-						var clan_id := -1
-						for b in s["branches"]:
-							if b["id"] == h["branch_id"]:
-								clan_id = int(b["clan_id"])
-								break
-						if clan_id == int(asset["owner_id"]):
-							var hk := owner_key("households", int(h["id"]))
-							available += float(pools.get(hk, 0.0))
-							pools[hk] = 0.0
-					pools[key] = available
+				var id := int(asset["owner_id"])
 				var capacity := float(Rules.get_value("mu_per_worker"))
-				var cultivated := minf(float(asset["area"]), float(pools.get(key, 0.0)) * capacity)
-				pools[key] = maxf(0.0, float(pools.get(key, 0.0)) - cultivated / capacity)
-				var a := account(s, owner_type, int(asset["owner_id"]))
-				var output := floori(cultivated * float(Rules.get_value("base_yield")))
+				var cultivated := minf(float(asset["area"]), float(pool.get(id, 0.0)) * capacity)
+				pool[id] = maxf(0.0, float(pool.get(id, 0.0)) - cultivated / capacity)
+				var manager: Dictionary = person_by_id.get(e["manager_id"], {})
+				var skill := 50
+				if not manager.is_empty() and manager["death_day"] == -1:
+					skill = int(manager["skills"][2])
+				var efficiency := 0.8 + float(skill) * 0.004
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * GRAIN_SCALE)
+				var a := account(s, owner_type, id)
 				e["last_harvest"] = output
 				record(s, a, "grain", output, "秋收", day)
-				s["chronicle"].append({"day": day, "text": "%s秋收%d石" % [e["name"], output]})
-	# Relief before consumption, limited to existing public stocks.
+				s["chronicle"].append({"day": day, "text": "%s秋收%s石" % [e["name"], grain_text(output)]})
+	# Compute all claims before distributing a limited public stock proportionally.
+	var demands: Dictionary = {}
+	var claims: Dictionary = {}
 	for h in s["households"]:
-		var people := Household.members(s, int(h["id"]))
-		var demand := Household.demand(people, day)
+		var id := int(h["id"])
+		var demand := Household.demand(by_house.get(id, []), day)
+		demands[id] = demand
+		var shortfall := maxi(0, demand - int(account(s, "households", id)["grain"]))
+		if shortfall > 0:
+			var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
+			if not claims.has(clan_id):
+				claims[clan_id] = []
+			claims[clan_id].append({"id": id, "need": shortfall, "grant": 0})
+	for clan_id in claims:
+		var requests: Array = claims[clan_id]
+		requests.sort_custom(func(a, b): return a["id"] < b["id"])
+		var total := 0
+		for request in requests:
+			total += int(request["need"])
+		var public_account := account(s, "clans", int(clan_id))
+		var budget := mini(total, int(public_account.get("grain", 0)))
+		var remaining := budget
+		for request in requests:
+			request["grant"] = floori(float(budget) * int(request["need"]) / total)
+			remaining -= int(request["grant"])
+		for request in requests:
+			if remaining > 0 and request["grant"] < request["need"]:
+				request["grant"] += 1
+				remaining -= 1
+			transfer(s, public_account, account(s, "households", int(request["id"])), "grain", int(request["grant"]), "自动救济")
+	for h in s["households"]:
+		var id := int(h["id"])
+		var demand := int(demands[id])
 		if demand == 0:
 			continue
-		var a := account(s, "households", int(h["id"]))
-		var shortfall := maxi(0, demand - int(a["grain"]))
-		if shortfall > 0:
-			for b in s["branches"]:
-				if b["id"] == h["branch_id"]:
-					var public_account := account(s, "clans", int(b["clan_id"]))
-					transfer(s, public_account, a, "grain", mini(shortfall, int(public_account.get("grain", 0))), "自动救济")
-					break
+		var a := account(s, "households", id)
 		var supplied := mini(demand, int(a["grain"]))
 		record(s, a, "grain", -supplied, "家庭口粮", day)
-		var ratio := float(supplied) / demand
-		for p in people:
-			Health.feed(p, ratio)
+		for p in by_house.get(id, []):
+			Health.feed(p, float(supplied) / demand)
 		if supplied < demand:
-			s["chronicle"].append({"day": day, "text": "%s缺粮%d石" % [h["name"], demand - supplied]})
+			s["chronicle"].append({"day": day, "text": "%s缺粮%s石" % [h["name"], grain_text(demand - supplied)]})
 
 static func transfer(s: Dictionary, source: Dictionary, target: Dictionary, resource: String, amount: int, reason: String) -> bool:
 	if source.is_empty() or target.is_empty() or source["id"] == target["id"] or resource not in ["cash", "grain"] or amount <= 0 or int(source[resource]) < amount:

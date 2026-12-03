@@ -130,7 +130,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.4.1 · 经济人口联动", 15, MUTED)
+    status_label = text_label("原型 V0.0.4.2 · 模拟稳定性", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -166,7 +166,7 @@ func refresh() -> void:
         return
     var clan: Dictionary = state["clan"]
     date_label.text = World.date_text()
-    resource_label.text = "公库 %d贯    储粮 %d石    族人 %d" % [int(clan["cash"]), int(clan["grain"]), state["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size()]
+    resource_label.text = "公库 %d贯    储粮 %s石    族人 %d" % [int(clan["cash"]), "%.2f" % (float(clan["grain"]) / 400.0), state["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size()]
     for tab in nav_buttons:
         nav_buttons[tab].set_pressed_no_signal(tab == active_tab)
     for child in content.get_children():
@@ -195,7 +195,7 @@ func overview() -> void:
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
-    assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %d石" % [int(c["land"]), int(c["cash"]), int(c["grain"])], 20))
+    assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %s石" % [int(c["land"]), int(c["cash"]), "%.2f" % (float(c["grain"]) / 400.0)], 20))
     var note = panel(content)
     note.add_child(text_label("当前原型范围", 20, GOLD))
     note.add_child(text_label("时间推进、组织查询、产业经营、财产统计、存读档。", 18))
@@ -307,7 +307,7 @@ func property_book() -> void:
     var c: Dictionary = World.state["clan"]
     var public_box = panel(content)
     public_box.add_child(text_label("宗族公产", 21, GOLD))
-    public_box.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %d石" % [int(c["land"]), int(c["cash"]), int(c["grain"])]))
+    public_box.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [int(c["land"]), int(c["cash"]), ("%.2f" % (float(c["grain"]) / 400.0))]))
     var land: int = 0
     var cash: int = 0
     var grain: int = 0
@@ -317,13 +317,13 @@ func property_book() -> void:
         land += int(h["land"])
         cash += int(h["cash"])
         grain += int(h["grain"])
-        private_box.add_child(text_label("%s  |  %d亩  |  %d贯  |  %d石" % [h["name"], int(h["land"]), int(h["cash"]), int(h["grain"])]))
+        private_box.add_child(text_label("%s  |  %d亩  |  %d贯  |  %s石" % [h["name"], int(h["land"]), int(h["cash"]), ("%.2f" % (float(h["grain"]) / 400.0))]))
     var total = panel(content)
     total.add_child(text_label("全族关联资产（不可全部调动）", 21, GOLD))
-    total.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %d石" % [land + int(c["land"]), cash + int(c["cash"]), grain + int(c["grain"])]))
+    total.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [land + int(c["land"]), cash + int(c["cash"]), "%.2f" % (float(grain + int(c["grain"])) / 400.0)]))
 
 func enterprises() -> void:
-    heading("产业经营", "每年九月末秋收；每月每位家庭成员消耗1石口粮")
+    heading("产业经营", "每年九月末秋收；按年龄及实际粮食满足率结算口粮")
     var s: Dictionary = World.world_state
     var own: Dictionary = {}
     for h in World.state["households"]:
@@ -341,12 +341,12 @@ func enterprises() -> void:
         block.add_child(text_label("产权：%s | 地点：%s | 面积：%d亩" % [property_owner["name"], settlement["name"], int(asset["area"])]))
         for e in s["enterprises"]:
             if e["asset_id"] == asset["id"]:
-                block.add_child(text_label("管事：%s | 最近秋收：%d石" % [World.person_name(int(e["manager_id"])), int(e["last_harvest"])]))
+                block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
         if kind == "households":
             var h: Dictionary = own[owner_id]
-            block.add_child(text_label("家庭储粮：%d石" % int(h["grain"])))
+            block.add_child(text_label("家庭储粮：%s石" % ("%.2f" % (float(h["grain"]) / 400.0))))
             var relief := button("拨给家庭10石救济粮", grant_relief.bind(owner_id))
-            relief.disabled = int(World.state["clan"]["grain"]) < 10
+            relief.disabled = int(World.state["clan"]["grain"]) < 4000
             block.add_child(relief)
     var ledger = panel(content)
     ledger.add_child(text_label("最近本族账户流水", 20, GOLD))
@@ -359,7 +359,7 @@ func enterprises() -> void:
         var entry: Dictionary = s["ledger"][i]
         if not account_ids.has(int(entry["account_id"])):
             continue
-        ledger.add_child(text_label("第%d日 | 账户%d | %s | %+d %s" % [int(entry["day"]), int(entry["account_id"]), entry["reason"], int(entry["delta"]), "石" if entry["resource"] == "grain" else "贯"], 15))
+        ledger.add_child(text_label("第%d日 | 账户%d | %s | %s %s" % [int(entry["day"]), int(entry["account_id"]), entry["reason"], ("%+.2f" % (float(entry["delta"]) / 400.0) if entry["resource"] == "grain" else "%+d" % int(entry["delta"])), "石" if entry["resource"] == "grain" else "贯"], 15))
         shown += 1
         if shown >= 20:
             break

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
+const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Inheritance = preload("res://core/inheritance.gd")
@@ -73,6 +74,76 @@ static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: Str
 	new_account(s, "characters", id)
 	return p
 
+## Preserve named male heirs, close core relatives, officeholders and existing identities.
+## Only ordinary distant female births may initially enter the anonymous sector.
+static func protected_parent(s: Dictionary, p: Dictionary) -> bool:
+	if Lineage.is_core(s, p) or p.get("talent_discovered", false) or p.get("adoptive_father_id", -1) != -1:
+		return true
+	for c in s["clans"]:
+		if p["id"] in [c["leader_id"], c.get("lineage_holder_id", -1), c.get("regent_id", -1)]:
+			return true
+		var holder := Lineage.person(s, int(c.get("lineage_holder_id", -1)))
+		if not holder.is_empty() and (p["id"] in [holder["father_id"], holder["mother_id"]] or holder["id"] in [p["father_id"], p["mother_id"]]):
+			return true
+	for b in s["branches"]:
+		if b["head_id"] == p["id"]:
+			return true
+	for e in s["enterprises"]:
+		if e["manager_id"] == p["id"]:
+			return true
+	return false
+
+static func materialize(s: Dictionary, g: Dictionary, day: int, talent: bool = false) -> Dictionary:
+	# A married anonymous person is not promoted alone, as that would leave an unmatched spouse.
+	if g["count"] <= 0 or g["married"]:
+		return {}
+	var h := lookup(s, "households", int(g["household_id"]))
+	var b := lookup(s, "branches", int(h.get("branch_id", -1)))
+	if h.is_empty() or b.is_empty() or h.get("closed", false):
+		return {}
+	var template := {"household_id": h["id"], "branch_id": b["id"], "clan_id": b["clan_id"], "settlement_id": h["settlement_id"]}
+	var p := add_person(s, template, int(g["birth_day"]), str(g["sex"]), "%s族人%d" % [b["name"], next_id(s, "characters")], int(g["father_id"]), int(g["mother_id"]))
+	p["birth_status"] = g["birth_status"]
+	p["health"] = g["health"]
+	p["nutrition"] = g["nutrition"]
+	p["occupation"] = "幼童" if age(p, day) < 18 else "农户"
+	p["potential_assessed"] = false
+	Lineage.assess_potential(p, day)
+	p["talent_discovered"] = talent
+	g["count"] -= 1
+	return p
+
+static func materialize_group_talents(s: Dictionary, day: int) -> void:
+	if day % 360 != 0:
+		return
+	# At most one per cohort per year; 2% per eligible person, environment adjustment.
+	for g in s["population_groups"]:
+		var years := Health.age(g, day)
+		if g["married"] or g["count"] <= 0 or years < 18 or years > 45 or g["health"] < 50 or g["birth_status"] == "married_in":
+			continue
+		var probability := 1.0 - pow(1.0 - 0.02 * float(g["nutrition"]) / 100.0, float(g["count"]))
+		if Anonymous.roll(int(g["id"]), day, "talent") >= probability:
+			continue
+		var p := materialize(s, g, day, true)
+		if not p.is_empty():
+			# Discovery selects a talented member, not a reroll of an existing named person.
+			var skill := int(Anonymous.roll(int(g["id"]), day, "aptitude") * 6.0)
+			p["skills"][skill] = maxi(int(p["skills"][skill]), 60)
+			note(s, "从旁支人口发现人才：%s" % p["name"])
+	Anonymous.prune(s)
+
+static func materialize_protected(s: Dictionary, day: int) -> void:
+	# When the core household changes, restore all unmarried members to individual simulation.
+	# Married anonymous pairs are kept intact pending explicit pair promotion.
+	for clan in s["clans"]:
+		var id := int(clan.get("core_household_id", -1))
+		for g in s["population_groups"]:
+			if g["household_id"] == id and not g["married"]:
+				while g["count"] > 0:
+					if materialize(s, g, day).is_empty():
+						break
+	Anonymous.prune(s)
+
 static func marry(s: Dictionary, p: Dictionary, day: int, kind: String = "wife") -> void:
 	# External spouse placeholders until the independent population and marriage market exist.
 	if not alive(p) or age(p, day) < 18:
@@ -128,7 +199,7 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	if not alive(p):
 		return false
 	var h := lookup(s, "households", int(p["household_id"]))
-	if h.is_empty() or h["head_id"] == p["id"]:
+	if h.is_empty() or h["head_id"] == p["id"] or Anonymous.count_house(s, int(h["id"])) > 0:
 		return false
 	var clan := lookup(s, "clans", int(p["clan_id"]))
 	if clan.get("lineage_holder_id", -1) == p["id"]:
@@ -205,6 +276,9 @@ static func close_extinct(s: Dictionary) -> void:
 	for p in s["characters"]:
 		if alive(p):
 			occupied[p["household_id"]] = true
+	for g in s.get("population_groups", []):
+		if g["count"] > 0:
+			occupied[g["household_id"]] = true
 	for h in s["households"]:
 		if occupied.has(h["id"]) or h.get("closed", false):
 			continue
@@ -250,6 +324,7 @@ static func settle(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s.get("last_lifecycle_day", 0)):
 		return
 	s["last_lifecycle_day"] = day
+	Anonymous.settle(s, day)
 	var snapshot: Array = Population.active(s)
 	snapshot.sort_custom(func(a, b): return a["id"] < b["id"])
 	# Separate all mortality from marriage and birth; use stable ID order.
@@ -274,6 +349,7 @@ static func settle(s: Dictionary, day: int) -> void:
 		var mother_id := int(child["mother_id"])
 		if mother_id != -1:
 			latest_birth[mother_id] = maxi(int(latest_birth.get(mother_id, -1000000)), int(child["birth_day"]))
+	Anonymous.last_births(s, latest_birth)
 	for p in snapshot:
 		if not alive(p) or p["sex"] != "女" or age(p, day) < 18 or age(p, day) > 42:
 			continue
@@ -285,11 +361,16 @@ static func settle(s: Dictionary, day: int) -> void:
 			continue
 		if day - int(latest_birth.get(p["id"], -1000000)) >= 720 and roll(p["id"], day, 3) < floori(Health.fertility(p, partner, day) * 10000.0):
 			var id := next_id(s, "characters")
-			var sex := "男" if roll(id, day, 4) < 5000 else "女"
+			var sex := "男" if roll(int(p["id"]), day, 4) < 5000 else "女"
 			var clan := lookup(s, "clans", int(p["clan_id"]))
-			var child := add_person(s, p, day, sex, "%s子女%d" % [clan.get("name", "族"), id], int(partner["id"]), int(p["id"]))
-			child["birth_status"] = relation["kind"]
-			note(s, "%s诞生" % child["name"])
+			if sex == "女" and not protected_parent(s, p) and not protected_parent(s, partner):
+				Anonymous.record_birth(s, int(p["household_id"]), day, sex, 1, int(partner["id"]), int(p["id"]), str(relation["kind"]))
+				p["last_group_birth_day"] = day
+				note(s, "%s家新增普通旁支女童" % p["name"])
+			else:
+				var child := add_person(s, p, day, sex, "%s子女%d" % [clan.get("name", "族"), id], int(partner["id"]), int(p["id"]))
+				child["birth_status"] = relation["kind"]
+				note(s, "%s诞生" % child["name"])
 	repair_heads(s)
 	for p in snapshot:
 		if alive(p) and p["sex"] == "男" and age(p, day) >= 25 and int(p["health"]) >= 50 and roll(p["id"], day, 5) < int(float(Rules.get_value("split_monthly")) * 10000):
@@ -297,3 +378,6 @@ static func settle(s: Dictionary, day: int) -> void:
 	close_extinct(s)
 	repair_heads(s)
 	Lineage.evaluate_talents(s, day)
+	materialize_group_talents(s, day)
+	materialize_protected(s, day)
+	repair_heads(s)

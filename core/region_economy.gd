@@ -68,6 +68,10 @@ static func summary(s: Dictionary, region_id: int) -> Dictionary:
 	for p in s["characters"]:
 		if places.has(p["settlement_id"]) and p["death_day"] == -1:
 			population += 1
+	for g in s.get("population_groups", []):
+		var h := find_record(s["households"], int(g["household_id"]))
+		if places.has(h.get("settlement_id", -1)):
+			population += int(g["count"])
 	var land := 0
 	var player_land := 0
 	var by_clan: Dictionary = {}

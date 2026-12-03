@@ -15,7 +15,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 12, "schema 12")
+	check(s["schema_version"] == 13, "schema 13")
 	var old := s.duplicate(true)
 	old["schema_version"] = 11
 	for p in old["characters"]:

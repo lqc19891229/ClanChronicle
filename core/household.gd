@@ -18,8 +18,8 @@ static func group_members(s: Dictionary) -> Dictionary:
 static func demand(people: Array, day: int) -> int:
 	var amount := 0.0
 	for p in people:
-		amount += Health.food(p, day)
-	return roundi(amount * 400.0)
+		amount += roundi(Health.food(p, day) * 400.0)
+	return int(amount)
 
 static func labor(people: Array, day: int) -> float:
 	var amount := 0.0

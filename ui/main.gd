@@ -195,7 +195,7 @@ func overview() -> void:
     summary.add_child(text_label("%d 名成员    %d 个房支    %d 户家庭" % [s["characters"].filter(func(p): return int(p.get("death_day", -1)) == -1).size(), s["branches"].size(), s["households"].size()], 20))
     var assets = panel(content)
     assets.add_child(text_label("公共财产", 20, GOLD))
-    assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %s石" % [int(c["land"]), int(c["cash"]), int(c["grain"])], 20))
+    assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %s石" % [int(c["land"]), int(c["cash"]), "%.2f" % (float(c["grain"]) / 400.0)], 20))
     var note = panel(content)
     note.add_child(text_label("当前原型范围", 20, GOLD))
     note.add_child(text_label("时间推进、组织查询、产业经营、财产统计、存读档。", 18))

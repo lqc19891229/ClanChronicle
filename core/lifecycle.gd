@@ -48,7 +48,7 @@ static func age(p: Dictionary, day: int) -> int:
 	return floori((day - int(p["birth_day"])) / 360.0)
 
 static func roll(id: int, day: int, salt: int) -> int:
-	return absi(hash("%d:%d:%d" % [id, day, salt])) % 10000
+	return ("%d:%d:%d" % [id, day, salt]).sha256_text().substr(0, 8).hex_to_int() % 10000
 
 static func note(s: Dictionary, message: String) -> void:
 	s["chronicle"].append({"day": s["day"], "text": message})

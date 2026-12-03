@@ -22,6 +22,19 @@ func _initialize() -> void:
 	check(s["schema_version"] == 6, "schema 6")
 	var p: Dictionary = s["characters"][2]
 	check(Household.demand([p], 0) == 100, "adult ration exact")
+	check(Household.demand([p,p,p,p], 0) == 4 * Household.demand([p], 0), "ration additive")
+	var relief_state := s.duplicate(true)
+	for a in relief_state["accounts"]:
+		a["grain"] = 0
+	Economy.account(relief_state, "clans", 1)["grain"] = 600
+	relief_state["day"] = 30
+	Economy.settle_month(relief_state, 30)
+	check(Economy.account(relief_state, "clans", 1)["grain"] == 0, "relief uses available stock")
+	var served: Dictionary = {}
+	for entry in relief_state["ledger"]:
+		if entry["reason"] == "自动救济" and entry["delta"] > 0:
+			served[entry["account_id"]] = true
+	check(served.size() == 6, "proportional relief reaches all households")
 	var cash := total(s, "cash")
 	var grain := total(s, "grain")
 	var household_id := int(p["household_id"])

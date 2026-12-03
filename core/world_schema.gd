@@ -59,6 +59,11 @@ static func upgrade_v6(s: Dictionary) -> Dictionary:
 	# Old saves may contain vacant/underage office holders; repair only after structural validation.
 	if not validate_base(result):
 		return {}
+	for e in result["enterprises"]:
+		if not e.has("asset_id") or not e.has("manager_id"):
+			return {}
+		if Life.lookup(result, "assets", int(e["asset_id"])).is_empty():
+			return {}
 	Life.repair_heads(result)
 	return result
 
@@ -209,6 +214,15 @@ static func validate_base(s: Dictionary) -> bool:
 			var relative := int(p[key])
 			if relative == int(p["id"]) or (relative != -1 and registry.find("characters", relative).is_empty()):
 				push_warning("validate_base: if relative == int(p[\"id\"]) or (relative != -1 and registry.find(\"characters\", relative).is_empty()):")
+				return false
+		if s["schema_version"] >= 6:
+			if h.get("settlement_id") != p["settlement_id"] or (h.get("closed", false) and p["death_day"] == -1):
+				return false
+			for parent_key in ["father_id", "mother_id"]:
+				var parent: Dictionary = registry.find("characters", int(p[parent_key]))
+				if parent.has("birth_day") and int(parent["birth_day"]) >= int(p["birth_day"]):
+					return false
+			if p["spouse_id"] != -1 and (p["death_day"] != -1 or registry.find("characters", int(p["spouse_id"])).get("death_day", 0) != -1):
 				return false
 		if int(p["spouse_id"]) != -1 and registry.find("characters", int(p["spouse_id"])).get("spouse_id") != p["id"]:
 			push_warning("validate_base: if int(p[\"spouse_id\"]) != -1 and registry.find(\"characters\", int(p[\"spouse_id\"])).get(\"spouse_id\") != p[\"id\"]:")

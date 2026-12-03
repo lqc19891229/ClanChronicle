@@ -1,5 +1,8 @@
 extends RefCounted
 ## Integer grain (shi), cash (guan), land (mu). No implicit market creation of cash.
+const Health = preload("res://core/health.gd")
+const Household = preload("res://core/household.gd")
+const Rules = preload("res://core/simulation_rules.gd")
 const OWNER_TYPES = ["clans", "branches", "households", "characters", "polities"]
 
 static func owner_key(kind: String, id: int) -> String:
@@ -54,37 +57,65 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s["last_economy_day"]):
 		return
 	s["last_economy_day"] = day
-	# Harvest at the end of month 9. Simplified one crop per year.
+	# Allocate each household's labor once. Private land first; remaining labor supports public land.
+	var pools: Dictionary = {}
+	for h in s["households"]:
+		var people := Household.members(s, int(h["id"]))
+		var key := owner_key("households", int(h["id"]))
+		pools[key] = Household.labor(people, day)
 	if day % 360 == 270:
 		for e in s["enterprises"]:
-			var asset: Dictionary = {}
-			for candidate in s["assets"]:
-				if candidate["id"] == e["asset_id"]:
-					asset = candidate
-					break
-			if asset.is_empty():
-				continue
-			var a := account(s, asset["owner_kind"], int(asset["owner_id"]))
-			if a.is_empty():
-				continue
-			var skill := 50
-			for p in s["characters"]:
-				if p["id"] == e["manager_id"] and int(p.get("death_day", -1)) == -1:
-					skill = int(p["skills"][2])
-					break
-			var output := floori(int(asset["area"]) * (1.0 + skill / 100.0))
-			e["last_harvest"] = output
-			record(s, a, "grain", output, "秋收", day)
-			s["chronicle"].append({"day": day, "text": "%s秋收%d石" % [e["name"], output]})
-	# Each registered household member consumes one shi per month.
+			e["last_harvest"] = 0
+		for owner_type in ["households", "clans"]:
+			for e in s["enterprises"]:
+				var asset: Dictionary = {}
+				for candidate in s["assets"]:
+					if candidate["id"] == e["asset_id"]:
+						asset = candidate
+						break
+				if asset.is_empty() or asset["owner_kind"] != owner_type:
+					continue
+				var key := owner_key(owner_type, int(asset["owner_id"]))
+				if owner_type == "clans" and not pools.has(key):
+					var available := 0.0
+					for h in s["households"]:
+						var clan_id := -1
+						for b in s["branches"]:
+							if b["id"] == h["branch_id"]:
+								clan_id = int(b["clan_id"])
+								break
+						if clan_id == int(asset["owner_id"]):
+							var hk := owner_key("households", int(h["id"]))
+							available += float(pools.get(hk, 0.0))
+							pools[hk] = 0.0
+					pools[key] = available
+				var capacity := float(Rules.get_value("mu_per_worker"))
+				var cultivated := minf(float(asset["area"]), float(pools.get(key, 0.0)) * capacity)
+				pools[key] = maxf(0.0, float(pools.get(key, 0.0)) - cultivated / capacity)
+				var a := account(s, owner_type, int(asset["owner_id"]))
+				var output := floori(cultivated * float(Rules.get_value("base_yield")))
+				e["last_harvest"] = output
+				record(s, a, "grain", output, "秋收", day)
+				s["chronicle"].append({"day": day, "text": "%s秋收%d石" % [e["name"], output]})
+	# Relief before consumption, limited to existing public stocks.
 	for h in s["households"]:
-		var demand := 0
-		for p in s["characters"]:
-			if p["household_id"] == h["id"] and int(p.get("death_day", -1)) == -1:
-				demand += 1
+		var people := Household.members(s, int(h["id"]))
+		var demand := Household.demand(people, day)
+		if demand == 0:
+			continue
 		var a := account(s, "households", int(h["id"]))
+		var shortfall := maxi(0, demand - int(a["grain"]))
+		if shortfall > 0:
+			for b in s["branches"]:
+				if b["id"] == h["branch_id"]:
+					var public_account := account(s, "clans", int(b["clan_id"]))
+					transfer(s, public_account, a, "grain", mini(shortfall, int(public_account.get("grain", 0))), "自动救济")
+					break
 		var supplied := mini(demand, int(a["grain"]))
 		record(s, a, "grain", -supplied, "家庭口粮", day)
+		var ratio := float(supplied) / demand
+		for p in people:
+			Health.feed(p, ratio)
 		if supplied < demand:
 			s["chronicle"].append({"day": day, "text": "%s缺粮%d石" % [h["name"], demand - supplied]})
 

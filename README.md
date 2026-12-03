@@ -1,4 +1,4 @@
-# 宗族纪事 V0.0.4（生命周期开发版）
+# 宗族纪事 V0.0.4.1（经济人口联动开发版）
 
 Godot 4.6 基础数据与 UI 原型，无第三方插件、无网络依赖、无外部美术素材。
 
@@ -75,3 +75,6 @@ godot --headless --path . --script tests/check_foundation.gd
 - 死亡者保留，停止口粮消耗；空缺职位允许 -1。
 - 外来配偶暂用占位人物，个人遗产暂归家庭，分家按迁出人口比例分配私产，不新增房支。
 - 测试：`godot --headless --path . --script tests/check_lifecycle.gd`。未执行 Godot 引擎测试；合并前必须运行全部回归测试。尚未实现完整婚姻市场、继承法、自治与手动分家 UI。
+
+## V0.0.4.1
+Schema 5：年龄劳动与口粮系数、健康营养、劳动力约束、自动救济、健康影响死亡及生育。公田使用私田剩余劳动力；每月成年标准口粮暂设0.25石，家庭合计向上取整，以适配初始库存。参数见 data/simulation_rules.json。新增联合百年测试 `godot --headless --path . --script tests/check_population_economy.gd`，尚未运行。绝户资产清算、完整继任资格、市场、统一指令事务仍待实现。

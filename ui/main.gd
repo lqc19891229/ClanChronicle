@@ -130,7 +130,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.4 · 家庭生命周期", 15, MUTED)
+    status_label = text_label("原型 V0.0.4.1 · 经济人口联动", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -221,6 +221,7 @@ func roster() -> void:
         selected_id = int(selected["id"])
     detail.add_child(text_label(str(selected["name"]), 28, GOLD))
     detail.add_child(text_label("%s · %d岁 · %s" % [selected["sex"], World.age_of(selected), selected["occupation"]]))
+    detail.add_child(text_label("健康 %d / 100 · 营养 %d / 100" % [int(selected.get("health", 90)), int(selected.get("nutrition", 90))]))
     detail.add_child(text_label("父：%s" % World.person_name(int(selected["father_id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
     detail.add_child(text_label("配偶：%s" % World.person_name(int(selected["spouse_id"]))))
@@ -252,7 +253,7 @@ func households() -> void:
                 continue
             var names: PackedStringArray = []
             for p in World.state["characters"]:
-                if int(p["household_id"]) == int(h["id"]):
+                if int(p["household_id"]) == int(h["id"]) and int(p.get("death_day", -1)) == -1:
                     names.append(str(p["name"]))
             block.add_child(text_label("%s  |  %d人  |  田地%d亩" % [h["name"], names.size(), int(h["land"])]))
             block.add_child(text_label("、".join(names), 16, MUTED))

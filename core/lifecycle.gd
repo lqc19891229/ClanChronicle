@@ -1,5 +1,7 @@
 extends RefCounted
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
+const Health = preload("res://core/health.gd")
+const Rules = preload("res://core/simulation_rules.gd")
 const Economy = preload("res://core/economy.gd")
 
 static func alive(p: Dictionary) -> bool:
@@ -14,6 +16,17 @@ static func migrate(s: Dictionary) -> Dictionary:
 		p["death_day"] = -1
 	s["schema_version"] = 4
 	s["last_lifecycle_day"] = int(s.get("day", 0)) - int(s.get("day", 0)) % 30
+	return s
+
+static func upgrade_health(s: Dictionary) -> Dictionary:
+	if s.is_empty() or not s.get("characters") is Array:
+		return {}
+	for p in s["characters"]:
+		if not p is Dictionary:
+			return {}
+		p["health"] = int(Rules.get_value("initial_health"))
+		p["nutrition"] = int(Rules.get_value("initial_nutrition"))
+	s["schema_version"] = 5
 	return s
 
 static func next_id(s: Dictionary, kind: String) -> int:
@@ -47,7 +60,7 @@ static func new_account(s: Dictionary, kind: String, id: int) -> Dictionary:
 
 static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: String, name: String, father: int = -1, mother: int = -1) -> Dictionary:
 	var id := next_id(s, "characters")
-	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "skills": [20, 20, 20, 20, 20, 20]}
+	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "skills": [20, 20, 20, 20, 20, 20]}
 	s["characters"].append(p)
 	new_account(s, "characters", id)
 	return p
@@ -81,7 +94,7 @@ static func die(s: Dictionary, p: Dictionary, day: int) -> void:
 static func choose_head(s: Dictionary, key: String, id: int) -> int:
 	var best: Dictionary = {}
 	for p in s["characters"]:
-		if alive(p) and int(p[key]) == id and (best.is_empty() or int(p["birth_day"]) < int(best["birth_day"])):
+		if alive(p) and age(p, int(s["day"])) >= 18 and int(p[key]) == id and (best.is_empty() or int(p["birth_day"]) < int(best["birth_day"])):
 			best = p
 	return int(best.get("id", -1))
 
@@ -152,13 +165,13 @@ static func settle(s: Dictionary, day: int) -> void:
 		if not alive(p):
 			continue
 		var years := age(p, day)
-		var risk := 4 if years < 60 else (80 if years < 75 else 350)
+		var risk := floori(Health.death_probability(p, day) * 10000.0)
 		if years >= 100 or roll(p["id"], day, 1) < risk:
 			die(s, p, day)
 			continue
 		if years >= 18 and p["occupation"] == "幼童":
 			p["occupation"] = "农户"
-		if p["spouse_id"] == -1 and years >= 20 and years <= 38 and roll(p["id"], day, 2) < 250:
+		if p["spouse_id"] == -1 and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
 			marry(s, p, day)
 		if p["sex"] != "女" or years < 18 or years > 42:
 			continue
@@ -172,12 +185,12 @@ static func settle(s: Dictionary, day: int) -> void:
 				count += 1
 				if day - int(child["birth_day"]) < 720:
 					recent = true
-		if not recent and count < 4 and roll(p["id"], day, 3) < 300:
+		if not recent and roll(p["id"], day, 3) < floori(Health.fertility(p, partner, day) * 10000.0):
 			var id := next_id(s, "characters")
 			var sex := "男" if roll(id, day, 4) < 5000 else "女"
 			var child := add_person(s, p, day, sex, "沈氏子女%d" % id, int(partner["id"]), int(p["id"]))
 			note(s, "%s诞生" % child["name"])
 	repair_heads(s)
 	for p in s["characters"].duplicate():
-		if alive(p) and p["sex"] == "男" and age(p, day) >= 25 and roll(p["id"], day, 5) < 100:
+		if alive(p) and p["sex"] == "男" and age(p, day) >= 25 and int(p["health"]) >= 50 and roll(p["id"], day, 5) < int(float(Rules.get_value("split_monthly")) * 10000):
 			split(s, p)

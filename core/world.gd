@@ -40,7 +40,7 @@ func grant_grain(household_id: int, amount: int) -> bool:
 	var clan_id := int(world_state["player_clan_id"])
 	if h.is_empty() or int(entity("branches", int(h["branch_id"])).get("clan_id", -1)) != clan_id:
 		return false
-	var success := Economy.transfer(world_state, Economy.account(world_state, "clans", clan_id), Economy.account(world_state, "households", household_id), "grain", amount, "宗族救济")
+	var success := Economy.transfer(world_state, Economy.account(world_state, "clans", clan_id), Economy.account(world_state, "households", household_id), "grain", amount * Economy.GRAIN_SCALE, "宗族救济")
 	if success:
 		world_state["chronicle"].append({"day": world_state["day"], "text": "%s获得宗族救济%d石" % [h["name"], amount]})
 		changed.emit()

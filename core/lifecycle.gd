@@ -101,10 +101,12 @@ static func choose_head(s: Dictionary, key: String, id: int) -> int:
 static func repair_heads(s: Dictionary) -> void:
 	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"], ["clans", "leader_id", "clan_id"]]:
 		for h in s[spec[0]]:
-			if not alive(lookup(s, "characters", int(h[spec[1]]))):
+			var current := lookup(s, "characters", int(h[spec[1]]))
+			if not alive(current) or age(current, int(s["day"])) < 18:
 				h[spec[1]] = choose_head(s, spec[2], int(h["id"]))
 	for e in s["enterprises"]:
-		if not alive(lookup(s, "characters", int(e["manager_id"]))):
+		var manager := lookup(s, "characters", int(e["manager_id"]))
+		if not alive(manager) or age(manager, int(s["day"])) < 18:
 			var a := lookup(s, "assets", int(e["asset_id"]))
 			var owner := lookup(s, str(a["owner_kind"]), int(a["owner_id"]))
 			e["manager_id"] = int(owner.get("head_id", owner.get("leader_id", -1)))
@@ -123,13 +125,25 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	for q in s["characters"]:
 		if alive(q) and q["household_id"] == h["id"]:
 			total += 1
-			if q["id"] in [p["id"], spouse["id"]] or (age(q, int(s["day"])) < 18 and (q["father_id"] == p["id"] or q["mother_id"] == p["id"])):
+			if q["id"] in [p["id"], spouse["id"]] or (age(q, int(s["day"])) < 18 and (q["father_id"] in [p["id"], spouse["id"]] or q["mother_id"] in [p["id"], spouse["id"]])):
 				members.append(q)
 	if members.size() >= total or total < 4:
 		return false
 	for q in members:
 		if q["id"] == h["head_id"]:
 			return false
+	# Do not leave a minor behind if their only living parent is moving.
+	var moving: Dictionary = {}
+	for q in members:
+		moving[q["id"]] = true
+	for q in s["characters"]:
+		if not alive(q) or q["household_id"] != h["id"] or age(q, int(s["day"])) >= 18:
+			continue
+		var father := lookup(s, "characters", int(q["father_id"]))
+		var mother := lookup(s, "characters", int(q["mother_id"]))
+		if moving.has(q["id"]):
+			if (alive(father) and father["household_id"] == h["id"] and not moving.has(father["id"])) or (alive(mother) and mother["household_id"] == h["id"] and not moving.has(mother["id"])):
+				return false
 	var id := next_id(s, "households")
 	var new_h := {"id": id, "name": str(p["name"]) + "家", "branch_id": h["branch_id"], "settlement_id": h["settlement_id"], "head_id": p["id"]}
 	s["households"].append(new_h)
@@ -157,40 +171,96 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	note(s, "%s分家，另立%d人家庭" % [p["name"], members.size()])
 	return true
 
+## Archive extinct households without deleting historical IDs or ledger accounts.
+## Closest living relative by relationship tier, then ID; otherwise clan public account.
+static func close_extinct(s: Dictionary) -> void:
+	var occupied: Dictionary = {}
+	for p in s["characters"]:
+		if alive(p):
+			occupied[p["household_id"]] = true
+	for h in s["households"]:
+		if occupied.has(h["id"]) or h.get("closed", false):
+			continue
+		var former: Dictionary = {}
+		var parents: Dictionary = {}
+		for p in s["characters"]:
+			if p["household_id"] == h["id"]:
+				former[p["id"]] = true
+				for parent_id in [p["father_id"], p["mother_id"]]:
+					if parent_id != -1:
+						parents[parent_id] = true
+		var best: Dictionary = {}
+		var best_rank := 99
+		for p in s["characters"]:
+			if not alive(p) or p["household_id"] == h["id"]:
+				continue
+			var rank := 99
+			if former.has(p["father_id"]) or former.has(p["mother_id"]):
+				rank = 0
+			elif parents.has(p["id"]):
+				rank = 1
+			elif parents.has(p["father_id"]) or parents.has(p["mother_id"]):
+				rank = 2
+			if rank < 99 and (rank < best_rank or (rank == best_rank and int(p["id"]) < int(best.get("id", 0)))):
+				best = p
+				best_rank = rank
+		var branch := lookup(s, "branches", int(h["branch_id"]))
+		var kind := "clans" if best.is_empty() else "households"
+		var id := int(branch["clan_id"]) if best.is_empty() else int(best["household_id"])
+		var source := Economy.account(s, "households", int(h["id"]))
+		var target := Economy.account(s, kind, id)
+		for resource in ["cash", "grain"]:
+			Economy.transfer(s, source, target, resource, int(source[resource]), "绝户清算")
+		for asset in s["assets"]:
+			if asset["owner_kind"] == "households" and asset["owner_id"] == h["id"]:
+				asset["owner_kind"] = kind
+				asset["owner_id"] = id
+		h["closed"] = true
+		h["head_id"] = -1
+		note(s, "%s绝户，财产已清算" % h["name"])
+
 static func settle(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s.get("last_lifecycle_day", 0)):
 		return
 	s["last_lifecycle_day"] = day
-	for p in s["characters"].duplicate():
+	var snapshot: Array = s["characters"].duplicate()
+	snapshot.sort_custom(func(a, b): return a["id"] < b["id"])
+	# Separate all mortality from marriage and birth; use stable ID order.
+	for p in snapshot:
 		if not alive(p):
 			continue
 		var years := age(p, day)
 		var risk := floori(Health.death_probability(p, day) * 10000.0)
 		if years >= 100 or roll(p["id"], day, 1) < risk:
 			die(s, p, day)
+	for p in snapshot:
+		if not alive(p):
 			continue
+		var years := age(p, day)
 		if years >= 18 and p["occupation"] == "幼童":
 			p["occupation"] = "农户"
 		if p["spouse_id"] == -1 and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
 			marry(s, p, day)
-		if p["sex"] != "女" or years < 18 or years > 42:
+	var latest_birth: Dictionary = {}
+	for child in s["characters"]:
+		var mother_id := int(child["mother_id"])
+		if mother_id != -1:
+			latest_birth[mother_id] = maxi(int(latest_birth.get(mother_id, -1000000)), int(child["birth_day"]))
+	for p in snapshot:
+		if not alive(p) or p["sex"] != "女" or age(p, day) < 18 or age(p, day) > 42:
 			continue
 		var partner := lookup(s, "characters", int(p["spouse_id"]))
 		if not alive(partner) or partner["sex"] != "男":
 			continue
-		var recent := false
-		var count := 0
-		for child in s["characters"]:
-			if child["mother_id"] == p["id"]:
-				count += 1
-				if day - int(child["birth_day"]) < 720:
-					recent = true
-		if not recent and roll(p["id"], day, 3) < floori(Health.fertility(p, partner, day) * 10000.0):
+		if day - int(latest_birth.get(p["id"], -1000000)) >= 720 and roll(p["id"], day, 3) < floori(Health.fertility(p, partner, day) * 10000.0):
 			var id := next_id(s, "characters")
 			var sex := "男" if roll(id, day, 4) < 5000 else "女"
-			var child := add_person(s, p, day, sex, "沈氏子女%d" % id, int(partner["id"]), int(p["id"]))
+			var clan := lookup(s, "clans", int(p["clan_id"]))
+			var child := add_person(s, p, day, sex, "%s子女%d" % [clan.get("name", "族"), id], int(partner["id"]), int(p["id"]))
 			note(s, "%s诞生" % child["name"])
 	repair_heads(s)
-	for p in s["characters"].duplicate():
+	for p in snapshot:
 		if alive(p) and p["sex"] == "男" and age(p, day) >= 25 and int(p["health"]) >= 50 and roll(p["id"], day, 5) < int(float(Rules.get_value("split_monthly")) * 10000):
 			split(s, p)
+	close_extinct(s)
+	repair_heads(s)

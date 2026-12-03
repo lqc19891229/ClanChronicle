@@ -1,7 +1,7 @@
 extends RefCounted
 ## Schema v2: independent polity, administrative geography and kinship.
-const VERSION = 7
-const TownshipMap = preload("res://core/township_map.gd")
+const VERSION = 8
+const Regions = preload("res://core/region_economy.gd")
 const Life = preload("res://core/lifecycle.gd")
 const Economy = preload("res://core/economy.gd")
 const Registry = preload("res://core/entity_registry.gd")
@@ -14,8 +14,8 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	version = int(version)
 	if version == VERSION:
 		return s
-	if version == 6:
-		return TownshipMap.migrate(s) if validate_v6(s) else {}
+	if version in [6, 7]:
+		return Regions.migrate(s) if validate_v6(s) else {}
 	if version == 5:
 		return upgrade_v6(s)
 	if version == 4:
@@ -68,7 +68,7 @@ static func upgrade_v6(s: Dictionary) -> Dictionary:
 		if Life.lookup(result, "assets", int(e["asset_id"])).is_empty():
 			return {}
 	Life.repair_heads(result)
-	return TownshipMap.migrate(result) if validate_v6(result) else {}
+	return Regions.migrate(result) if validate_v6(result) else {}
 
 ## Godot JSON parses numbers as floats. Normalize whole numbers before
 ## array membership, ID comparison and schema migration.
@@ -103,7 +103,7 @@ static func valid_int(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value))
 
 static func validate_base(s: Dictionary) -> bool:
-	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7] or not valid_int(s.get("day")) or s["day"] < 0:
+	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8] or not valid_int(s.get("day")) or s["day"] < 0:
 		push_warning("validate_base: if not valid_int(s.get(\"schema_version\")) or int(s[\"schema_version\"]) not in [2, 3] or not valid_int(s.get(\"day\")) or s[\"day\"] < 0:")
 		return false
 	for key in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "ancestors"]:
@@ -233,10 +233,10 @@ static func validate_base(s: Dictionary) -> bool:
 	return true
 
 static func validate(s: Dictionary) -> bool:
-	return s.get("schema_version") == VERSION and validate_v6(s) and TownshipMap.validate(s)
+	return s.get("schema_version") == VERSION and validate_v6(s) and Regions.validate(s)
 
 static func validate_v6(s: Dictionary) -> bool:
-	if s.get("schema_version") not in [6, 7] or not validate_base(s):
+	if s.get("schema_version") not in [6, 7, 8] or not validate_base(s):
 		push_warning("validate: if s.get(\"schema_version\") != VERSION or not validate_base(s):")
 		return false
 	if not valid_int(s.get("last_lifecycle_day")) or s["last_lifecycle_day"] < 0 or s["last_lifecycle_day"] > s["day"] or int(s["last_lifecycle_day"]) % 30 != 0:

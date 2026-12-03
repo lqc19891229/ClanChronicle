@@ -5,6 +5,7 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Anonymous = preload("res://core/anonymous_population.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Life = preload("res://core/lifecycle.gd")
@@ -76,6 +77,23 @@ func arrange_adoption(child_id: int) -> bool:
 	var child := Lineage.person(candidate, child_id)
 	if not Lineage.adopt(candidate, father, child):
 		return false
+	return replace_world(candidate)
+
+func arrange_group_adoption(group_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	var clan := Life.lookup(candidate, "clans", int(candidate["player_clan_id"]))
+	var father := Lineage.person(candidate, int(clan["lineage_holder_id"]))
+	var g := Anonymous.find(candidate, "population_groups", group_id)
+	if g.is_empty() or g["sex"] != "男" or g["married"] or g["birth_status"] == "married_in":
+		return false
+	var child := Life.materialize(candidate, g, int(candidate["day"]))
+	if not Lineage.can_adopt(candidate, father, child):
+		return false
+	if not Lineage.adopt(candidate, father, child):
+		return false
+	Anonymous.prune(candidate)
 	return replace_world(candidate)
 
 func arrange_partition(person_id: int) -> bool:

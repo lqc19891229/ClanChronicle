@@ -187,9 +187,11 @@ static func validate(s: Dictionary) -> bool:
 			if g[key] == -1:
 				continue
 			var p := find(s, "characters", int(g[key]))
-			if p.is_empty() or p["birth_day"] >= g["birth_day"]:
+			if p.is_empty() or p["birth_day"] >= g["birth_day"] or p["sex"] != ("男" if key == "father_id" else "女"):
 				return false
 		if g["married"]:
+			if Health.age(g, int(s["day"])) < 18:
+				return false
 			var id := int(g["household_id"])
 			married_balance[id] = int(married_balance.get(id, 0)) + int(g["count"]) * (1 if g["sex"] == "男" else -1)
 	for value in married_balance.values():

@@ -5,6 +5,8 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Marriage = preload("res://core/marriage.gd")
+const Lineage = preload("res://core/lineage.gd")
 const Life = preload("res://core/lifecycle.gd")
 const Economy = preload("res://core/economy.gd")
 const Clock = preload("res://core/simulation_clock.gd")
@@ -45,6 +47,25 @@ func grant_grain(household_id: int, amount: int) -> bool:
 		world_state["chronicle"].append({"day": world_state["day"], "text": "%s获得宗族救济%d石" % [h["name"], amount]})
 		changed.emit()
 	return success
+
+func arrange_marriage(person_id: int, kind: String) -> bool:
+	if advancing or world_state.is_empty() or kind not in ["wife", "concubine"]:
+		return false
+	var candidate := world_state.duplicate(true)
+	var p := Lineage.person(candidate, person_id)
+	if not Lineage.living(p) or p["clan_id"] != candidate["player_clan_id"] or not Lineage.is_core(candidate, p) or age_of(p) < 18 or p["health"] < 50:
+		return false
+	var account := Economy.account(candidate, "households", int(p["household_id"]))
+	# Placeholder marriage costs, consumed as ceremony expenditure until market exists.
+	var cost := 20 if kind == "wife" else 40
+	if account["cash"] < cost:
+		return false
+	var before: int = candidate["marriages"].size()
+	Life.marry(candidate, p, int(candidate["day"]), kind)
+	if candidate["marriages"].size() == before:
+		return false
+	Economy.record(candidate, account, "cash", -cost, "婚姻费用", int(candidate["day"]))
+	return replace_world(candidate)
 
 func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))

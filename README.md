@@ -2,11 +2,12 @@
 
 中国古代多世代宗族经营与政治军事战略模拟。玩家以嫡长系为核心，经营公共产业、家庭财富、人才与人脉，未来可资助或创建政治军事集团，跨越王朝兴衰。采用行政区域地图，不使用土地格子。
 
-## 当前开发版 V0.0.5.2a
+## 当前开发版 V0.0.5.2b（第一批）
 - 基础：Godot 4.6 / GDScript；时间、家庭、婚育、健康、农业、账户、行政区域、产业与存读档。
 - 新增：宗祧继承人与成年主事分离，嫡子优先及先亡长子后代优先的简化继承；未成年摄理；核心家庭与旁支人才视图；年度人才发现（现有人物）。
-- Schema 9：保留旧档人口和资产；未知嫡庶不编造历史，现有人才发现状态初始化。
-- 尚未完成：完整妻妾婚姻、过继、诸子均分、群组人口、任命指令、产业市场、政治军事与国家模拟。当前旁支仍逐人结算；人才只发现已有能力人物，不新增人口。
+- 新增：正妻与妾室独立婚姻历史、核心家庭主动婚配和纳妾、嫡庶出生、存活儿子个人遗产均分至家庭。
+- Schema 10：保留旧档人口和资产；未知嫡庶不编造历史，现有人才发现状态初始化。
+- 尚未完成：过继、共同家庭财产析产、私人遗产代位继承、群组人口、任命指令、产业市场、政治军事与国家模拟。当前旁支仍逐人结算；人才只发现已有能力人物，不新增人口。
 - 本次未运行Godot编译及回归测试。备份旧档后再试用。
 
 ## 运行
@@ -23,6 +24,7 @@ godot --headless --path . --script tests/check_population_economy.gd
 godot --headless --path . --script tests/check_stability.gd
 godot --headless --path . --script tests/check_regions.gd
 godot --headless --path . --script tests/check_lineage.gd
+godot --headless --path . --script tests/check_marriage_inheritance.gd
 ```
 
 ## 项目文档

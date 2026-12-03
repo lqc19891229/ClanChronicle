@@ -149,11 +149,14 @@ static func materialize(s: Dictionary, g: Dictionary, day: int, talent: bool = f
 	return p
 
 static func materialize_group_talents(s: Dictionary, day: int) -> void:
-	if day % 360 != 0:
+	if day % 360 != 0 or day <= int(s.get("last_group_talent_day", 0)):
 		return
+	s["last_group_talent_day"] = day
 	# At most one per cohort per year; 2% per eligible person, environment adjustment.
 	for g in s["population_groups"]:
 		var years := Health.age(g, day)
+		if s["clans"].any(func(c): return c.get("core_household_id", -1) == g["household_id"]):
+			continue
 		if g["count"] <= 0 or years < 18 or years > 45 or g["health"] < 50 or g["birth_status"] == "married_in":
 			continue
 		var probability := 1.0 - pow(1.0 - 0.02 * float(g["nutrition"]) / 100.0, float(g["count"]))
@@ -233,13 +236,32 @@ static func choose_head(s: Dictionary, key: String, id: int) -> int:
 	return int(best.get("id", -1))
 
 static func repair_heads(s: Dictionary) -> void:
+	var adults: Dictionary = {}
+	for p in s["characters"]:
+		if not alive(p) or age(p, int(s["day"])) < 18:
+			continue
+		for key in ["household_id", "branch_id"]:
+			var index := "%s:%d" % [key, p[key]]
+			var previous: Dictionary = adults.get(index, {})
+			if previous.is_empty() or p["birth_day"] < previous["birth_day"]:
+				adults[index] = p
 	for spec in [["households", "head_id", "household_id"], ["branches", "head_id", "branch_id"]]:
 		for h in s[spec[0]]:
 			var current := lookup(s, "characters", int(h[spec[1]]))
 			if not alive(current) or age(current, int(s["day"])) < 18:
-				h[spec[1]] = choose_head(s, spec[2], int(h["id"]))
+				var best: Dictionary = adults.get("%s:%d" % [spec[2], h["id"]], {})
+				h[spec[1]] = int(best.get("id", -1))
 				if h[spec[1]] == -1 and not h.get("closed", false):
 					h[spec[1]] = promote_for_office(s, spec[2], int(h["id"]))
+					# A promoted pair can add two adults. Rebuild affected entries.
+					for p in s["characters"]:
+						if not alive(p) or age(p, int(s["day"])) < 18:
+							continue
+						for key in ["household_id", "branch_id"]:
+							var index := "%s:%d" % [key, p[key]]
+							var previous: Dictionary = adults.get(index, {})
+							if previous.is_empty() or p["birth_day"] < previous["birth_day"]:
+								adults[index] = p
 	if s.get("schema_version", 0) >= 9:
 		for clan in s["clans"]:
 			var holder := Lineage.person(s, int(clan["lineage_holder_id"]))

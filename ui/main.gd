@@ -1,5 +1,6 @@
 extends Control
 
+const Tiers = preload("res://core/person_tiers.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
 const Inheritance = preload("res://core/inheritance.gd")
@@ -22,6 +23,7 @@ var nav: VBoxContainer
 var timer: Timer
 var active_tab: String = "宗族总览"
 var selected_id: int = 1
+var archive_page: int = 0
 var nav_buttons: Dictionary = {}
 var play_button: Button
 var speed_button: OptionButton
@@ -126,7 +128,7 @@ func build_ui() -> void:
     nav.add_theme_constant_override("separation", 8)
     sidebar.add_child(nav)
     nav.add_child(text_label("宗族事务", 17, GOLD))
-    for tab in ["宗族总览", "人物名册", "人才库", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
+    for tab in ["宗族总览", "人物名册", "人才库", "历史档案", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
         var b = button(tab, show_tab.bind(tab))
         b.toggle_mode = true
         nav_buttons[tab] = b
@@ -140,7 +142,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.3b · 人口与宗族衔接", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.3c · 人物分层", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -186,6 +188,7 @@ func refresh() -> void:
         "宗族总览": overview()
         "人物名册": roster()
         "人才库": talents()
+        "历史档案": archive_view()
         "房支与家庭": households()
         "家谱": genealogy()
         "财产账簿": property_book()
@@ -222,6 +225,8 @@ func overview() -> void:
     var demographics := Population.clan_summary(World.world_state, int(c["id"]))
     var population = panel(content)
     population.add_child(text_label("人口结构", 20, GOLD))
+    var levels := Tiers.counts(World.world_state, int(c["id"]), Tiers.build(World.world_state))
+    population.add_child(text_label("S核心 %d · A重要 %d · B普通具名 %d · C匿名 %d · H历史 %d" % [levels["S"], levels["A"], levels["B"], levels["C"], levels["H"]], 16))
     population.add_child(text_label("匿名群组人口 %d（已计入普通族人）" % demographics["anonymous"], 16, MUTED))
     population.add_child(text_label("核心 %d人 · 旁支人才 %d人 · 普通族人 %d人" % [demographics["core"], demographics["talents"], demographics["ordinary"]]))
     population.add_child(text_label("未成年 %d · 成年 %d · 60岁以上 %d · 历史记录 %d" % [demographics["children"], demographics["adults"], demographics["elders"], demographics["historical"]], 16, MUTED))
@@ -234,31 +239,32 @@ func overview() -> void:
     note.add_child(text_label("已模拟人口生命周期、家庭经济与区域地产；土地交易与建筑施工待开发。", 16, MUTED))
 
 func roster() -> void:
-    heading("核心人物", "默认展示宗祧核心家庭；旁支人才在人才库中查看")
+    heading("重要人物", "S核心、A重要；B普通具名仍保留身份")
+    var levels := Tiers.build(World.world_state)
     var row = HBoxContainer.new()
     row.add_theme_constant_override("separation", 12)
     content.add_child(row)
     var list = panel(row)
-    list.add_child(text_label("核心家庭与已发现人才", 19, GOLD))
+    list.add_child(text_label("S级核心与A级重要人物", 19, GOLD))
     for p in World.state["characters"]:
-        if p["death_day"] != -1 or not (Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false)):
+        if levels.get(p["id"], "H") not in ["S", "A"]:
             continue
         var item = button("%s  ·  %d岁  ·  %s" % [str(p["name"]) + ("（已故）" if int(p.get("death_day", -1)) != -1 else ""), World.age_of(p), World.branch_name(int(p["branch_id"]))], select_person.bind(int(p["id"])))
         item.alignment = HORIZONTAL_ALIGNMENT_LEFT
         list.add_child(item)
     var detail = panel(row)
     var selected: Dictionary = World.person_by_id(selected_id)
-    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]) or selected.get("death_day", 0) != -1 or not (Lineage.is_core(World.world_state, selected) or selected.get("talent_discovered", false)):
+    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]) or selected.get("death_day", 0) != -1 or levels.get(selected.get("id", -1), "H") not in ["S", "A"]:
         selected = {}
         for p in World.state["characters"]:
-            if p["death_day"] == -1 and (Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false)):
+            if levels.get(p["id"], "H") in ["S", "A"]:
                 selected = p
                 break
         if selected.is_empty():
             detail.add_child(text_label("暂无可查看的核心人物或人才。"))
             return
         selected_id = int(selected["id"])
-    detail.add_child(text_label(str(selected["name"]), 28, GOLD))
+    detail.add_child(text_label(str(selected["name"]) + " · " + str(levels[selected["id"]]) + "级", 28, GOLD))
     detail.add_child(text_label("%s · %d岁 · %s" % [selected["sex"], World.age_of(selected), selected["occupation"]]))
     detail.add_child(text_label("健康 %d / 100 · 营养 %d / 100" % [int(selected.get("health", 90)), int(selected.get("nutrition", 90))]))
     detail.add_child(text_label("生父：%s" % World.person_name(int(selected["father_id"]))))
@@ -294,6 +300,29 @@ func roster() -> void:
         bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         r.add_child(bar)
         r.add_child(text_label(str(int(selected["skills"][i])), 18))
+
+func archive_view() -> void:
+    heading("历史人物档案", "按死亡日期倒序；保留真实姓名、亲属及生卒记录")
+    var records := Tiers.archive(World.world_state, int(World.state["clan"]["id"]))
+    var pages := maxi(1, ceili(float(records.size()) / 30.0))
+    archive_page = clampi(archive_page, 0, pages - 1)
+    var nav := HBoxContainer.new()
+    content.add_child(nav)
+    nav.add_child(button("上一页", change_archive_page.bind(-1)))
+    nav.add_child(text_label("%d / %d页 · %d人" % [archive_page + 1, pages, records.size()]))
+    nav.add_child(button("下一页", change_archive_page.bind(1)))
+    for i in range(archive_page * 30, mini(records.size(), (archive_page + 1) * 30)):
+        var p: Dictionary = records[i]
+        var block = panel(content)
+        block.add_child(text_label("%s · H级 · 享年%d岁" % [p["name"], floori((p["death_day"] - p["birth_day"]) / 360.0)], 20, GOLD))
+        block.add_child(text_label("出生纪日 %d · 去世纪日 %d · %s" % [p["birth_day"], p["death_day"], World.branch_name(int(p["branch_id"]))]))
+        block.add_child(text_label("生父：%s · 生母：%s" % [World.person_name(int(p["father_id"])), World.person_name(int(p["mother_id"]))]))
+    if records.is_empty():
+        content.add_child(text_label("暂无历史人物。"))
+
+func change_archive_page(delta: int) -> void:
+    archive_page += delta
+    refresh()
 
 func talents() -> void:
     heading("宗族人才库", "每年评估具名及匿名旁支；实体化扣减群组人口")

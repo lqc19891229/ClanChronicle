@@ -143,7 +143,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.4a · 地产市场", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.4b · 地方开发", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -484,7 +484,25 @@ func geography() -> void:
         3:
             content.add_child(text_label("已登记耕地：%d亩" % data["land"], 20))
             content.add_child(text_label("可开发容量 %d亩 · 未开发 %d亩" % [data["land_capacity"], data["undeveloped"]]))
-            content.add_child(text_label("未开发面积不是自由产权；开荒、林矿规则待开发。", 16, MUTED))
+            content.add_child(text_label("在建预留 %d亩 · 可申请开垦 %d亩" % [data["reserved"], data["available"]]))
+            for settlement in s["settlements"]:
+                if not Regions.within(s, int(settlement["region_id"]), selected_region):
+                    continue
+                var place := int(settlement["id"])
+                var block = panel(content)
+                var available := Land.available(s, place)
+                block.add_child(text_label("%s · 可开发%d亩 · 本族公役劳力%.1f" % [settlement["name"], available, Land.labor(s, int(s["player_clan_id"]), place)], 19, GOLD))
+                for project in s["land_projects"]:
+                    if project["settlement_id"] == place:
+                        block.add_child(text_label("开荒%d亩 · 进度 %.1f%%" % [project["area"], 100.0 * project["work_done"] / project["work_required"]]))
+                if available > 0:
+                    var qty := SpinBox.new()
+                    qty.min_value = 1
+                    qty.max_value = available
+                    qty.step = 1
+                    block.add_child(qty)
+                    block.add_child(button("申请开垦（2贯/亩）", reclaim_land.bind(place, qty)))
+            content.add_child(text_label("每公役劳力每月开垦5亩；秋收月停工，完工才登记公田。", 16, MUTED))
         4:
             for a in Regions.assets_in(s, selected_region):
                 var offer := Land.listing(s, int(a["id"]))
@@ -498,7 +516,40 @@ func geography() -> void:
                 amount.step = 1
                 block.add_child(amount)
                 block.add_child(button("宗族公库购买", purchase_land.bind(int(a["id"]), amount)))
-            content.add_child(text_label("仅购买挂牌民田，资金转入卖方账户。", 16, MUTED))
+            for a in Regions.assets_in(s, selected_region):
+                if a["owner_kind"] != "clans" or a["owner_id"] != s["player_clan_id"]:
+                    continue
+                var block = panel(content)
+                var offer := Land.listing(s, int(a["id"]))
+                block.add_child(text_label("%s · 公田%d亩" % [a["name"], a["area"]], 19, GOLD))
+                if not offer.is_empty():
+                    block.add_child(text_label("挂牌%d亩 · %d贯/亩" % [offer["remaining"], offer["unit_price"]]))
+                    block.add_child(button("撤回挂牌", cancel_land.bind(int(a["id"]))))
+                else:
+                    var qty := SpinBox.new()
+                    qty.min_value = 1
+                    qty.max_value = a["area"]
+                    qty.step = 1
+                    block.add_child(qty)
+                    block.add_child(button("挂牌出售", offer_land.bind(int(a["id"]), qty)))
+            content.add_child(text_label("民户每季按资金及土地需求购买，挂牌价格每季调整。", 16, MUTED))
+
+func offer_land(id: int, amount: SpinBox) -> void:
+    var quantity := int(amount.value)
+    pause_time()
+    if not World.offer_land(id, quantity):
+        status_label.text = "挂牌失败：仅可出售尚未挂牌的本族公田。"
+
+func cancel_land(id: int) -> void:
+    pause_time()
+    if not World.cancel_land_offer(id):
+        status_label.text = "撤回挂牌失败。"
+
+func reclaim_land(id: int, amount: SpinBox) -> void:
+    var quantity := int(amount.value)
+    pause_time()
+    if not World.start_reclamation(id, quantity):
+        status_label.text = "开荒失败：检查公库、可开发面积、当地公役劳力及在建项目。"
 
 func purchase_land(id: int, amount: SpinBox) -> void:
     var quantity := int(amount.value)

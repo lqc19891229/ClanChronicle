@@ -76,6 +76,10 @@ static func summary(s: Dictionary, region_id: int) -> Dictionary:
 	var local_population := 0
 	var local_households := 0
 	var capacity := 0
+	var reserved := 0
+	for project in s.get("land_projects", []):
+		if places.has(project["settlement_id"]):
+			reserved += int(project["area"])
 	for h in s.get("local_households", []):
 		if places.has(h["settlement_id"]):
 			local_population += int(h["population"])
@@ -93,7 +97,7 @@ static func summary(s: Dictionary, region_id: int) -> Dictionary:
 		by_clan[clan_id] = int(by_clan.get(clan_id, 0)) + int(a["area"])
 		if clan_id == s["player_clan_id"]:
 			player_land += int(a["area"])
-	return {"population": population + local_population, "households": households + local_households, "local_population": local_population, "local_households": local_households, "land_capacity": capacity, "undeveloped": maxi(0, capacity - land), "settlements": places.size(), "land": land, "player_land": player_land, "holdings": holdings.size(), "by_clan": by_clan}
+	return {"population": population + local_population, "households": households + local_households, "local_population": local_population, "local_households": local_households, "land_capacity": capacity, "undeveloped": maxi(0, capacity - land), "reserved": reserved, "available": maxi(0, capacity - land - reserved), "settlements": places.size(), "land": land, "player_land": player_land, "holdings": holdings.size(), "by_clan": by_clan}
 
 ## V7 migration discards only spatial grid metadata, not recorded assets or accounts.
 ## Legacy V6 and earlier generate administrative li directly, without creating tiles.

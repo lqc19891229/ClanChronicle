@@ -22,7 +22,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 15, "schema")
+	check(s["schema_version"] == 16, "schema")
 	var father := Lineage.person(s, 1)
 	Life.die(s, Lineage.person(s, 5), 0)
 	Life.repair_heads(s)

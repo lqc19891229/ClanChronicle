@@ -117,12 +117,36 @@ func buy_land(asset_id: int, amount: int) -> bool:
 		return false
 	return replace_world(candidate)
 
+func offer_land(asset_id: int, amount: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Land.offer(candidate, asset_id, amount, "clans", int(candidate["player_clan_id"])):
+		return false
+	return replace_world(candidate)
+
+func cancel_land_offer(asset_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Land.cancel_offer(candidate, asset_id, "clans", int(candidate["player_clan_id"])):
+		return false
+	return replace_world(candidate)
+
+func start_reclamation(settlement_id: int, area: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Land.start_project(candidate, int(candidate["player_clan_id"]), settlement_id, area):
+		return false
+	return replace_world(candidate)
+
 func _ready() -> void:
 	clock.day_ended.connect(func(day): day_ended.emit(day))
 	clock.month_started.connect(func(day):
 		Economy.settle_month(world_state, day)
 		Life.settle(world_state, day)
-		Land.prune(world_state)
+		Land.settle(world_state, day)
 		registry.rebuild(world_state)
 		month_started.emit(day)
 	)

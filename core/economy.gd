@@ -95,6 +95,9 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	var clan_by_branch: Dictionary = {}
 	var asset_by_id: Dictionary = {}
 	var person_by_id: Dictionary = {}
+	var fertility: Dictionary = {}
+	for resource in s.get("land_resources", []):
+		fertility[resource["id"]] = float(resource["fertility"]) / 100.0
 	for b in s["branches"]:
 		clan_by_branch[b["id"]] = b["clan_id"]
 	for a in s["assets"]:
@@ -127,7 +130,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 				if not manager.is_empty() and manager["death_day"] == -1:
 					skill = int(manager["skills"][2])
 				var efficiency := 0.8 + float(skill) * 0.004
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * GRAIN_SCALE)
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * float(fertility.get(asset["settlement_id"], 1.0)) * GRAIN_SCALE)
 				var a := account(s, owner_type, id)
 				e["last_harvest"] = output
 				record(s, a, "grain", output, "秋收", day)
@@ -143,7 +146,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 					continue
 				var cultivated := minf(capacity, float(land["area"]))
 				capacity -= cultivated
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * GRAIN_SCALE)
+				var output := floori(cultivated * float(Rules.get_value("base_yield")) * float(fertility.get(land["settlement_id"], 1.0)) * GRAIN_SCALE)
 				enterprise["last_harvest"] = output
 				record(s, a, "grain", output, "民户秋收", day)
 		var need := int(h["population"]) * 100

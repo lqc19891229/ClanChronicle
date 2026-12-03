@@ -1,5 +1,7 @@
 extends RefCounted
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
+const Marriage = preload("res://core/marriage.gd")
+const Inheritance = preload("res://core/inheritance.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Health = preload("res://core/health.gd")
 const Rules = preload("res://core/simulation_rules.gd")
@@ -68,30 +70,28 @@ static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: Str
 	new_account(s, "characters", id)
 	return p
 
-static func marry(s: Dictionary, p: Dictionary, day: int) -> void:
-	# External spouse placeholder until regional population exists.
-	var sex := "女" if p["sex"] == "男" else "男"
-	var spouse := add_person(s, p, day - maxi(18, age(p, day) - 2) * 360, sex, "外姓配偶%d" % next_id(s, "characters"))
-	p["spouse_id"] = spouse["id"]
-	spouse["spouse_id"] = p["id"]
-	note(s, "%s成婚" % p["name"])
+static func marry(s: Dictionary, p: Dictionary, day: int, kind: String = "wife") -> void:
+	# External spouse placeholders until the independent population and marriage market exist.
+	if not alive(p) or age(p, day) < 18:
+		return
+	if p["sex"] == "男":
+		if not Marriage.can_add(s, p, kind):
+			return
+		var woman := add_person(s, p, day - maxi(18, age(p, day) - 2) * 360, "女", "外姓配偶%d" % next_id(s, "characters"))
+		Marriage.append_relation(s, p, woman, kind, day)
+	elif p["sex"] == "女" and kind == "wife" and Marriage.active_for(s, int(p["id"])).is_empty():
+		var man := add_person(s, p, day - maxi(18, age(p, day) - 2) * 360, "男", "外姓配偶%d" % next_id(s, "characters"))
+		Marriage.append_relation(s, man, p, kind, day)
+	else:
+		return
+	note(s, "%s%s" % [p["name"], "成婚" if kind == "wife" else "纳妾"])
 
 static func die(s: Dictionary, p: Dictionary, day: int) -> void:
+	if not alive(p):
+		return
 	p["death_day"] = day
-	var spouse := lookup(s, "characters", int(p["spouse_id"]))
-	if alive(spouse):
-		spouse["spouse_id"] = -1
-	p["spouse_id"] = -1
-	# Prototype inheritance: personal assets return to household, never clan property.
-	var h := lookup(s, "households", int(p["household_id"]))
-	var source := Economy.account(s, "characters", int(p["id"]))
-	var target := Economy.account(s, "households", int(h["id"]))
-	for resource in ["cash", "grain"]:
-		Economy.transfer(s, source, target, resource, int(source[resource]), "个人遗产")
-	for a in s["assets"]:
-		if a["owner_kind"] == "characters" and a["owner_id"] == p["id"]:
-			a["owner_kind"] = "households"
-			a["owner_id"] = h["id"]
+	Marriage.end_for(s, p, day)
+	Inheritance.settle(s, p)
 	note(s, "%s去世，享年%d岁" % [p["name"], age(p, day)])
 
 static func choose_head(s: Dictionary, key: String, id: int) -> int:
@@ -130,15 +130,21 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	var clan := lookup(s, "clans", int(p["clan_id"]))
 	if clan.get("lineage_holder_id", -1) == p["id"]:
 		return false
-	var spouse := lookup(s, "characters", int(p["spouse_id"]))
-	if not alive(spouse) or spouse["household_id"] != h["id"]:
+	var partners := Marriage.partners(s, int(p["id"]))
+	if partners.is_empty():
 		return false
+	var moving_parents: Array = [p["id"]]
+	for partner_id in partners:
+		var partner := lookup(s, "characters", int(partner_id))
+		if not alive(partner) or partner["household_id"] != h["id"]:
+			return false
+		moving_parents.append(partner_id)
 	var members: Array = []
 	var total := 0
 	for q in s["characters"]:
 		if alive(q) and q["household_id"] == h["id"]:
 			total += 1
-			if q["id"] in [p["id"], spouse["id"]] or (age(q, int(s["day"])) < 18 and (q["father_id"] in [p["id"], spouse["id"]] or q["mother_id"] in [p["id"], spouse["id"]])):
+			if q["id"] in moving_parents or (age(q, int(s["day"])) < 18 and (q["father_id"] in moving_parents or q["mother_id"] in moving_parents)):
 				members.append(q)
 	if members.size() >= total or total < 4:
 		return false
@@ -252,7 +258,7 @@ static func settle(s: Dictionary, day: int) -> void:
 		var years := age(p, day)
 		if years >= 18 and p["occupation"] == "幼童":
 			p["occupation"] = "农户"
-		if p["spouse_id"] == -1 and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
+		if (not Marriage.has_wife(s, int(p["id"])) if p["sex"] == "男" else Marriage.active_for(s, int(p["id"])).is_empty()) and years >= 20 and years <= 38 and int(p["health"]) >= 50 and roll(p["id"], day, 2) < int(float(Rules.get_value("marriage_monthly")) * 10000):
 			marry(s, p, day)
 	var latest_birth: Dictionary = {}
 	for child in s["characters"]:
@@ -262,7 +268,10 @@ static func settle(s: Dictionary, day: int) -> void:
 	for p in snapshot:
 		if not alive(p) or p["sex"] != "女" or age(p, day) < 18 or age(p, day) > 42:
 			continue
-		var partner := lookup(s, "characters", int(p["spouse_id"]))
+		var relation := Marriage.female_relation(s, int(p["id"]))
+		if relation.is_empty():
+			continue
+		var partner := lookup(s, "characters", int(relation["husband_id"]))
 		if not alive(partner) or partner["sex"] != "男":
 			continue
 		if day - int(latest_birth.get(p["id"], -1000000)) >= 720 and roll(p["id"], day, 3) < floori(Health.fertility(p, partner, day) * 10000.0):
@@ -270,6 +279,7 @@ static func settle(s: Dictionary, day: int) -> void:
 			var sex := "男" if roll(id, day, 4) < 5000 else "女"
 			var clan := lookup(s, "clans", int(p["clan_id"]))
 			var child := add_person(s, p, day, sex, "%s子女%d" % [clan.get("name", "族"), id], int(partner["id"]), int(p["id"]))
+			child["birth_status"] = relation["kind"]
 			note(s, "%s诞生" % child["name"])
 	repair_heads(s)
 	for p in snapshot:

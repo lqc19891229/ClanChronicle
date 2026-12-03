@@ -1,5 +1,6 @@
 extends Control
 
+const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Regions = preload("res://core/region_economy.gd")
 const RegionMap = preload("res://ui/region_map.gd")
@@ -136,7 +137,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.2 · 宗祧与人才", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.2b · 婚姻与遗产", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -241,7 +242,19 @@ func roster() -> void:
     detail.add_child(text_label("健康 %d / 100 · 营养 %d / 100" % [int(selected.get("health", 90)), int(selected.get("nutrition", 90))]))
     detail.add_child(text_label("父：%s" % World.person_name(int(selected["father_id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
-    detail.add_child(text_label("配偶：%s" % World.person_name(int(selected["spouse_id"]))))
+    detail.add_child(text_label("婚姻与出身", 20, GOLD))
+    var status_names := {"wife": "嫡出", "concubine": "庶出", "unknown": "未知", "married_in": "婚入"}
+    detail.add_child(text_label("出身：" + str(status_names.get(selected["birth_status"], "未知"))))
+    for relation in World.world_state["marriages"]:
+        if selected["id"] not in [relation["husband_id"], relation["wife_id"]]:
+            continue
+        var other_id := int(relation["wife_id"] if selected["id"] == relation["husband_id"] else relation["husband_id"])
+        detail.add_child(text_label("%s · %s · %s" % [World.person_name(other_id), "正妻关系" if relation["kind"] == "wife" else "妾室关系", "存续" if relation["end_day"] == -1 else "已终止"]))
+    if Lineage.is_core(World.world_state, selected) and World.age_of(selected) >= 18 and selected["health"] >= 50:
+        if (not Marriage.has_wife(World.world_state, int(selected["id"])) if selected["sex"] == "男" else Marriage.active_for(World.world_state, int(selected["id"])).is_empty()):
+            detail.add_child(button("安排正妻婚配（20贯）", arrange_marriage.bind(int(selected["id"]), "wife")))
+        if Marriage.can_add(World.world_state, selected, "concubine"):
+            detail.add_child(button("纳妾（40贯）", arrange_marriage.bind(int(selected["id"]), "concubine")))
     detail.add_child(text_label("六维能力（测试数值）", 20, GOLD))
     for i in range(6):
         var r = HBoxContainer.new()
@@ -270,6 +283,11 @@ func talents() -> void:
 func open_talent(id: int) -> void:
     selected_id = id
     show_tab("人物名册")
+
+func arrange_marriage(id: int, kind: String) -> void:
+    pause_time()
+    if not World.arrange_marriage(id, kind):
+        status_label.text = "婚配失败：请检查家庭资金、年龄、健康及现有婚姻。"
 
 func select_person(id: int) -> void:
     selected_id = id

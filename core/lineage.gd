@@ -1,12 +1,10 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Ritual succession is independent of adult executive office and private property.
 const Health = preload("res://core/health.gd")
 
 static func person(s: Dictionary, id: int) -> Dictionary:
-	for p in s["characters"]:
-		if p["id"] == id:
-			return p
-	return {}
+	return Archive.find(s, id)
 
 static func living(p: Dictionary) -> bool:
 	return not p.is_empty() and p.get("death_day", -1) == -1
@@ -51,7 +49,7 @@ static func upgrade_adoption(s: Dictionary) -> Dictionary:
 	return s
 
 static func validate_adoption(s: Dictionary) -> bool:
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if not p.get("adoptive_father_id") is int:
 			return false
 		var id := int(p["adoptive_father_id"])
@@ -83,7 +81,7 @@ static func son_order(a: Dictionary, b: Dictionary) -> bool:
 ## Depth-first by senior son's line, not by candidate age. Dead sons are traversed.
 static func descendants(s: Dictionary, root: int, clan_id: int) -> Array:
 	var children: Dictionary = {}
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if eligible(p, clan_id):
 			var parent := ritual_parent(p)
 			if not children.has(parent):
@@ -243,7 +241,7 @@ static func evaluate_talents(s: Dictionary, day: int) -> void:
 static func validate(s: Dictionary) -> bool:
 	if not s.get("last_talent_year") is int or s["last_talent_year"] < 0 or s["last_talent_year"] > floori(float(s["day"]) / 360.0):
 		return false
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if p.get("birth_status") not in ["unknown", "wife", "concubine", "married_in"] or not p.get("talent_discovered") is bool:
 			return false
 	for clan in s["clans"]:

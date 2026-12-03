@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Stored, disjoint population cohorts. Existing named people are never erased.
 ## No individual genealogy invented for children of anonymous couples.
 const Health = preload("res://core/health.gd")
@@ -16,6 +17,8 @@ static func upgrade(s: Dictionary) -> Dictionary:
 	return s
 
 static func find(s: Dictionary, kind: String, id: int) -> Dictionary:
+	if kind == "characters":
+		return Archive.find(s, id)
 	for item in s[kind]:
 		if item["id"] == id:
 			return item

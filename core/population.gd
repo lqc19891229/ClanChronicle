@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Transient cohort index. Named characters remain the sole population authority.
 ## No stored duplicate population and no lost genealogy; anonymous groups are a later migration.
 const Anonymous = preload("res://core/anonymous_population.gd")
@@ -74,6 +75,9 @@ static func clan_summary(s: Dictionary, clan_id: int) -> Dictionary:
 		var age := Health.age(p, int(s["day"]))
 		var category := "children" if age < 18 else ("adults" if age < 60 else "elders")
 		result[category] += 1
+	for p in s.get("character_archive", []):
+		if p["clan_id"] == clan_id:
+			result["historical"] += 1
 	for g in s.get("population_groups", []):
 		var h := Anonymous.find(s, "households", int(g["household_id"]))
 		var b := Anonymous.find(s, "branches", int(h.get("branch_id", -1)))
@@ -98,7 +102,7 @@ static func migrate(s: Dictionary) -> Dictionary:
 	return s
 
 static func validate(s: Dictionary) -> bool:
-	for p in s["characters"]:
+	for p in Archive.all(s):
 		if not p.get("potential_assessed") is bool:
 			return false
 	return true

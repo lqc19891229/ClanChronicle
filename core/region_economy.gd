@@ -1,4 +1,5 @@
 extends RefCounted
+const Archive = preload("res://core/person_archive.gd")
 ## Regional aggregate data and holding queries; never duplicates asset ownership.
 static func find_record(records: Array, id: int) -> Dictionary:
 	for item in records:
@@ -52,7 +53,7 @@ static func owner_clan(s: Dictionary, asset: Dictionary) -> int:
 			var h := find_record(s["households"], id)
 			return int(find_record(s["branches"], int(h.get("branch_id", -1))).get("clan_id", -1))
 		"characters":
-			return int(find_record(s["characters"], id).get("clan_id", -1))
+			return int(Archive.find(s, id).get("clan_id", -1))
 	return -1
 
 static func summary(s: Dictionary, region_id: int) -> Dictionary:

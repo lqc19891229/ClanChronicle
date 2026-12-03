@@ -15,7 +15,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 13, "migration")
+	check(s["schema_version"] == 14, "migration")
 	check(s["assets"].size() == 7, "seven farmland assets")
 	var public_account := Economy.account(s, "clans", 1)
 	var family := Economy.account(s, "households", 1)

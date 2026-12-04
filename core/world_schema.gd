@@ -274,7 +274,21 @@ static func validate_base(s: Dictionary) -> bool:
 	return true
 
 static func validate(s: Dictionary) -> bool:
-	return s.get("schema_version") == VERSION and validate_v17(s) and ClanMigration.unified(s)
+	return s.get("schema_version") == VERSION and validate_v17(s) and ClanMigration.unified(s) and valid_clan_managers(s)
+
+## Current ownership policy: clan managers must belong to the owning clan.
+static func valid_clan_managers(s: Dictionary) -> bool:
+	var owners: Dictionary = {}
+	var people: Dictionary = {}
+	for a in s["assets"]:
+		if a["owner_kind"] == "clans":
+			owners[a["id"]] = a["owner_id"]
+	for p in s["characters"]:
+		people[p["id"]] = p["clan_id"]
+	for e in s["enterprises"]:
+		if owners.has(e["asset_id"]) and e["manager_id"] != -1 and people.get(e["manager_id"], -1) != owners[e["asset_id"]]:
+			return false
+	return true
 
 static func validate_v17(s: Dictionary) -> bool:
 	return s.get("schema_version") in [17, 18] and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) and Land.validate(s) and Land.validate_development(s) and Facilities.validate(s)

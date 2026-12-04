@@ -25,6 +25,9 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	if next.is_empty():
 		return {}
 	next["schema_version"] = VERSION
+	# Normalize only invalid historical clan-manager appointments; retain valid appointments.
+	if not valid_clan_managers(next):
+		Life.repair_heads(next)
 	return next if validate(next) else {}
 
 static func migrate_v17(raw: Dictionary) -> Dictionary:

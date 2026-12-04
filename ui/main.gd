@@ -214,15 +214,16 @@ func show_tab(tab: String) -> void:
     if group.is_empty():
         return
     if active_tab != tab:
+        var previous_group := group_for_page(active_tab)
         active_tab = tab
         content_scroll.scroll_vertical = 0
-        if tab == "庄园管理":
+        if tab == "庄园管理" and (previous_group == group or not remembered_pages.has(group)):
             estate_page = "总览"
         elif tab == "庄园设施":
             estate_page = "设施"
         elif tab == "庄园人口":
             estate_page = "人口"
-        elif tab == "国家与地区":
+        elif tab == "国家与地区" and (previous_group == group or not remembered_pages.has(group)):
             region_tab = 2
         elif tab == "地方资源":
             region_tab = 3
@@ -321,8 +322,10 @@ func open_land_market() -> void:
     var home := World.entity("settlements", int(clan["home_settlement_id"]))
     if not home.is_empty():
         selected_region = int(home["region_id"])
-    show_tab("国家与地区")
+    active_tab = "国家与地区"
+    remembered_pages["天下"] = active_tab
     region_tab = 4
+    content_scroll.scroll_vertical = 0
     refresh()
 
 func planned_page(title: String, description: String) -> void:
@@ -694,6 +697,14 @@ func purchase_land(id: int, amount: SpinBox) -> void:
 
 func change_region_tab(index: int) -> void:
     region_tab = index
+    active_tab = "政治势力" if index == 1 else ("地方资源" if index == 3 else "国家与地区")
+    remembered_pages["天下"] = active_tab
+    refresh()
+
+func choose_estate_page(tab: String) -> void:
+    estate_page = tab
+    active_tab = "庄园设施" if tab == "设施" else ("庄园人口" if tab == "人口" else "庄园管理")
+    remembered_pages["庄园"] = active_tab
     refresh()
 
 func select_estate(id: int) -> void:

@@ -8,9 +8,9 @@ const Facilities = preload("res://core/facility_construction.gd")
 var selection: String = ""
 var selected_enterprise: int = -1
 var page: String = "总览"
-var host: Control
+var host: Variant
 
-func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> void:
+func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> void:
 	host = owner_ui
 	selection = key
 	selected_enterprise = enterprise_id
@@ -22,9 +22,9 @@ func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> v
 	var left: VBoxContainer = host.panel(self)
 	var middle: VBoxContainer = host.panel(self)
 	var right: VBoxContainer = host.panel(self)
-	left.get_parent().size_flags_stretch_ratio = 0.8
-	middle.get_parent().size_flags_stretch_ratio = 1.6
-	right.get_parent().size_flags_stretch_ratio = 1.1
+	(left.get_parent() as Control).size_flags_stretch_ratio = 0.8
+	(middle.get_parent() as Control).size_flags_stretch_ratio = 1.6
+	(right.get_parent() as Control).size_flags_stretch_ratio = 1.1
 	line(left, "庄园列表")
 	var area := 0
 	for e in estates:
@@ -39,6 +39,7 @@ func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> v
 		selection = current["key"]
 	for e in estates:
 		var b: Button = host.button("%s\n%d亩 · %s" % [e["name"], e["area"], "公产" if e["public"] else "私产"], choose.bind(e["key"], -1, page))
+		b.clip_text = true
 		b.toggle_mode = true
 		b.set_pressed_no_signal(e["key"] == selection)
 		left.add_child(b)
@@ -48,6 +49,7 @@ func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> v
 	middle.add_child(tabs)
 	for name in ["总览", "产业", "设施", "人口", "财务"]:
 		var b: Button = host.button(name, choose.bind(selection, selected_enterprise, name))
+		b.clip_text = true
 		b.toggle_mode = true
 		b.set_pressed_no_signal(page == name)
 		tabs.add_child(b)
@@ -74,6 +76,7 @@ func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> v
 				if page == "设施":
 					label = "%s\n灌溉%d级 · 粮仓%d级" % [e["name"], Rules.level(e, "irrigation"), Rules.level(e, "granary")]
 				var b: Button = host.button(label, choose.bind(selection, int(e["id"]), page))
+				b.clip_text = true
 				b.toggle_mode = true
 				b.set_pressed_no_signal(e["id"] == selected_enterprise)
 				middle.add_child(b)
@@ -95,6 +98,7 @@ func setup(owner_ui: Control, key: String, enterprise_id: int, tab: String) -> v
 		for p in s["characters"]:
 			if Estate.can_manage(s, p):
 				candidates.add_item(str(p["name"]), int(p["id"]))
+		candidates.fit_to_longest_item = false
 		right.add_child(candidates)
 		var appoint_button: Button = host.button("任命全部田庄管事", appoint.bind(candidates))
 		appoint_button.disabled = candidates.item_count == 0 or current["enterprises"].is_empty()

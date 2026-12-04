@@ -11,7 +11,7 @@ func check(ok: bool, label: String) -> void:
 		failures += 1
 		push_error(label)
 func _initialize() -> void:
-	var s := Store.read(Store.SCENARIO)
+	var s := Schema.migrate_v17(JSON.parse_string(FileAccess.get_file_as_string(Store.SCENARIO)))
 	if s.is_empty():
 		quit(1)
 		return
@@ -43,7 +43,11 @@ func _initialize() -> void:
 			check(a["cash"] == 0 and a["grain"] == 0, "legacy balance cleared")
 	for a in next["assets"]:
 		check(a["owner_kind"] in ["clans", "local_households", "polities"], "operational property consolidated")
-	check(Schema.validate(next), "candidate still structurally valid")
+	check(Schema.validate_v17(next), "candidate still structurally valid")
+	var activated := Schema.migrate(s)
+	check(Schema.validate(activated), "schema 18 migration")
+	check(Migration.totals(activated) == Migration.totals(before), "activated migration conserved")
+	check(Schema.migrate(activated) == activated, "schema migration idempotent")
 	var groups := Estate.player_estates(next)
 	check(groups.size() == 1 and groups[0]["area"] == 320, "single starting clan estate")
 	var again := Migration.prepare(next)

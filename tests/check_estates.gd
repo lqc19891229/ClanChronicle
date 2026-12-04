@@ -17,7 +17,7 @@ func _initialize() -> void:
 		return
 	var before := s.duplicate(true)
 	var views := Estate.player_estates(s)
-	check(not views.is_empty(), "estate groups")
+	check(views.size() == 1, "unified starting estate")
 	if views.is_empty():
 		quit(1)
 		return

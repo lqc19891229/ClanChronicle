@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Archive = preload("res://core/person_archive.gd")
@@ -21,11 +22,11 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema")
+	check(s["schema_version"] == 19, "schema")
 	Life.die(s, Lineage.person(s, 5), 0)
 	Life.repair_heads(s)
 	var original := Economy.summary(s, "clans", 1)
-	var old := s.duplicate(true)
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 13
 	old.erase("character_archive")
 	var migrated := Schema.migrate(old)

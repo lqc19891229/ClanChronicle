@@ -20,7 +20,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema 18")
+	check(s["schema_version"] == 19, "schema 19")
 	var invalid_manager := s.duplicate(true)
 	var manager_id := int(invalid_manager["enterprises"][0]["manager_id"])
 	var manager := Life.lookup(invalid_manager, "characters", manager_id)

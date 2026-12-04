@@ -45,7 +45,7 @@ func _initialize() -> void:
 		check(a["owner_kind"] in ["clans", "local_households", "polities"], "operational property consolidated")
 	check(Schema.validate_v17(next), "candidate still structurally valid")
 	var activated := Schema.migrate(s)
-	check(Schema.validate(activated), "schema 18 migration")
+	check(Schema.validate(activated), "schema 19 migration")
 	check(Migration.totals(activated) == Migration.totals(before), "activated migration conserved")
 	check(Schema.migrate(activated) == activated, "schema migration idempotent")
 	var groups := Estate.player_estates(next)

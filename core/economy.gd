@@ -178,7 +178,7 @@ static func settle_unified(s: Dictionary, day: int, cohorts: Dictionary, anonymo
 			var manager: Dictionary = person_by_id.get(e["manager_id"], {})
 			var skill := 50
 			if not manager.is_empty() and manager["death_day"] == -1 and manager["clan_id"] == asset["owner_id"]:
-				skill = int(manager["skills"][2])
+				skill = int(manager["abilities"]["commerce"])
 			var output := floori(cultivated * float(Rules.get_value("base_yield")) * (0.8 + float(skill) * 0.004) * float(fertility.get(asset["settlement_id"], 1.0)) * FacilityRules.yield_multiplier(e, cultivated) * GRAIN_SCALE)
 			e["last_harvest"] = output
 			record(s, account(s, "clans", int(asset["owner_id"])), "grain", output, "庄园秋收", day)

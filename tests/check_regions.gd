@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Regions = preload("res://core/region_economy.gd")
@@ -13,13 +14,13 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema 18")
+	check(s["schema_version"] == 19, "schema 19")
 	var data := Regions.summary(s, 4)
 	check(data["land"] == 320 and data["player_land"] == 320, "regional land")
 	check(data["population"] == 24 and data["households"] == 6, "regional population")
 	check(Regions.summary(s, 3)["land"] == 320, "county aggregation")
 	check(not s.has("township_maps"), "no grid")
-	var old := s.duplicate(true)
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 7
 	old["township_maps"] = [{"tiles": []}]
 	old["buildings"] = []

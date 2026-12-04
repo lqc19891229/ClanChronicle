@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
@@ -16,8 +17,8 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema")
-	var old := s.duplicate(true)
+	check(s["schema_version"] == 19, "schema")
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 12
 	for key in ["population_groups", "next_population_group_id", "anonymous_births", "anonymous_deaths", "anonymous_immigration"]:
 		old.erase(key)

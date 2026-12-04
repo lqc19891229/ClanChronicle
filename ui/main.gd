@@ -1,4 +1,6 @@
 extends Control
+const Abilities = preload("res://core/person_abilities.gd")
+const Legacy = preload("res://core/clan_legacy.gd")
 
 const EstateManager = preload("res://ui/estate/estate_manager.gd")
 const Tiers = preload("res://core/person_tiers.gd")
@@ -302,12 +304,25 @@ func refresh() -> void:
 
 func headquarters_preview() -> void:
     heading("宗族本部", "规划中的功能建筑；建设与服务尚未开放")
-    for item in [["祠堂", "宗族传承与礼制"], ["学堂", "基础文化教育与文才培养"], ["演武场", "基础武艺教育与武才培养"]]:
+    for item in [["祠堂", "宗族历史功绩与出生传承"], ["学堂", "基础文化教育与文才培养"], ["演武场", "基础武艺教育与武才培养"]]:
         var block := panel(content)
         block.add_child(text_label(str(item[0]), 22, GOLD))
         block.add_child(text_label(str(item[1]), 16, MUTED))
         block.add_child(text_label("尚未建设建筑系统", 15, MUTED))
         if item[0] == "祠堂":
+            var clan_id := int(World.world_state["player_clan_id"])
+            var levels := Legacy.levels(World.world_state, clan_id)
+            for i in range(Legacy.DOMAINS.size()):
+                var key: String = Legacy.DOMAINS[i]
+                var level := int(levels[key])
+                block.add_child(text_label("%s · %s Lv.%d | 高资质与特质概率 +%d个百分点" % [Legacy.LABELS[i], Legacy.TITLES[i], level, Legacy.BONUS[level]], 16))
+            var count := 0
+            for event in World.world_state["legacy_achievements"]:
+                if event["clan_id"] == clan_id:
+                    count += 1
+                    block.add_child(text_label("%s · %s · 功绩+%d · 第%d日" % [World.person_name(int(event["person_id"])), event["code"], event["rank"], event["day"]], 16))
+            if count == 0:
+                block.add_child(text_label("暂无已登记功绩；官职、军事等成就来源尚未接入。", 15, MUTED))
             block.add_child(button("查看家谱（现有功能）", show_tab.bind("家谱")))
             block.add_child(button("宗祧与过继（现有功能）", show_tab.bind("宗族总览")))
 
@@ -434,19 +449,24 @@ func roster(mode: String = "all") -> void:
             detail.add_child(button("安排正妻婚配（20贯）", arrange_marriage.bind(int(selected["id"]), "wife")))
         if Marriage.can_add(World.world_state, selected, "concubine"):
             detail.add_child(button("纳妾（40贯）", arrange_marriage.bind(int(selected["id"]), "concubine")))
-    detail.add_child(text_label("六维能力（测试数值）", 20, GOLD))
+    detail.add_child(text_label("六维基础能力", 20, GOLD))
     for i in range(6):
         var r = HBoxContainer.new()
         detail.add_child(r)
-        r.add_child(text_label(["军", "政", "商", "谋", "交", "学"][i], 18))
+        r.add_child(text_label(Legacy.LABELS[i], 18))
         var bar = ProgressBar.new()
         bar.max_value = 100
-        bar.value = float(selected["skills"][i])
+        bar.value = float(selected["abilities"][Legacy.DOMAINS[i]])
         bar.show_percentage = false
         bar.custom_minimum_size = Vector2(120, 20)
         bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         r.add_child(bar)
-        r.add_child(text_label(str(int(selected["skills"][i])), 18))
+        r.add_child(text_label(str(int(selected["abilities"][Legacy.DOMAINS[i]])), 18))
+
+    var traits: Array = []
+    for key in selected["traits"]:
+        traits.append(Legacy.TRAITS[Legacy.DOMAINS.find(key)])
+    detail.add_child(text_label("特质：" + ("无" if traits.is_empty() else "、".join(traits)), 16))
 
 func archive_view() -> void:
     heading("历史人物档案", "按死亡日期倒序；保留真实姓名、亲属及生卒记录")
@@ -479,7 +499,10 @@ func talents() -> void:
     for p in candidates:
         var block = panel(content)
         block.add_child(text_label("%s · %s · %d岁" % [p["name"], World.branch_name(int(p["branch_id"])), World.age_of(p)], 22, GOLD))
-        block.add_child(text_label("军%d 政%d 商%d 谋%d 交%d 学%d" % p["skills"]))
+        var values: Array = []
+        for key in Legacy.DOMAINS:
+            values.append(p["abilities"][key])
+        block.add_child(text_label("军%d 政%d 商%d 武%d 谋%d 交%d" % values))
         block.add_child(button("查看人物", open_talent.bind(int(p["id"]))))
 
 func open_talent(id: int) -> void:

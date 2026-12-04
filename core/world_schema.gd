@@ -1,6 +1,8 @@
 extends RefCounted
 ## Schema v2: independent polity, administrative geography and kinship.
-const VERSION = 18
+const VERSION = 19
+const Abilities = preload("res://core/person_abilities.gd")
+const Legacy = preload("res://core/clan_legacy.gd")
 const ClanMigration = preload("res://core/clan_economy_migration.gd")
 const Facilities = preload("res://core/facility_construction.gd")
 const Land = preload("res://core/land_market.gd")
@@ -18,16 +20,24 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	var normalized: Dictionary = normalize_json(raw)
 	if normalized.get("schema_version") == VERSION:
 		return normalized
+	if normalized.get("schema_version") == 18:
+		if not validate_v17(normalized) or not ClanMigration.unified(normalized) or not valid_clan_managers(normalized):
+			return {}
+		var upgraded := Abilities.upgrade(normalized)
+		return upgraded if validate(upgraded) else {}
 	var old := migrate_v17(normalized)
 	if old.is_empty() or not validate_v17(old):
 		return {}
 	var next := ClanMigration.prepare(old)
 	if next.is_empty():
 		return {}
-	next["schema_version"] = VERSION
+	next["schema_version"] = 18
 	# Normalize only invalid historical clan-manager appointments; retain valid appointments.
 	if not valid_clan_managers(next):
 		Life.repair_heads(next)
+	if not validate_v17(next) or not ClanMigration.unified(next) or not valid_clan_managers(next):
+		return {}
+	next = Abilities.upgrade(next)
 	return next if validate(next) else {}
 
 static func migrate_v17(raw: Dictionary) -> Dictionary:
@@ -145,7 +155,7 @@ static func valid_int(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and absf(value) < 9007199254740992.0 and value == floorf(value))
 
 static func validate_base(s: Dictionary) -> bool:
-	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] or not valid_int(s.get("day")) or s["day"] < 0:
+	if not valid_int(s.get("schema_version")) or int(s["schema_version"]) not in [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] or not valid_int(s.get("day")) or s["day"] < 0:
 		push_warning("validate_base: if not valid_int(s.get(\"schema_version\")) or int(s[\"schema_version\"]) not in [2, 3] or not valid_int(s.get(\"day\")) or s[\"day\"] < 0:")
 		return false
 	for key in ["polities", "regions", "settlements", "clans", "branches", "households", "characters", "ancestors"]:
@@ -250,13 +260,15 @@ static func validate_base(s: Dictionary) -> bool:
 		if b.get("clan_id") != p["clan_id"] or h.get("branch_id") != p["branch_id"] or registry.find("settlements", int(p["settlement_id"])).is_empty():
 			push_warning("validate_base: if b.get(\"clan_id\") != p[\"clan_id\"] or h.get(\"branch_id\") != p[\"branch_id\"] or registry.find(\"settlements\", int(p[\"settlement_id\"])).is_empty():")
 			return false
-		if not p.get("skills") is Array or p["skills"].size() != 6:
-			push_warning("validate_base: if not p.get(\"skills\") is Array or p[\"skills\"].size() != 6:")
-			return false
-		for skill in p["skills"]:
-			if not valid_int(skill) or skill < 0 or skill > 100:
-				push_warning("validate_base: if not valid_int(skill) or skill < 0 or skill > 100:")
+		if s["schema_version"] >= 19:
+			if not Abilities.validate_person(p):
 				return false
+		else:
+			if not p.get("skills") is Array or p["skills"].size() != 6:
+				return false
+			for skill in p["skills"]:
+				if not valid_int(skill) or skill < 0 or skill > 100:
+					return false
 		for key in ["father_id", "mother_id", "spouse_id"]:
 			var relative := int(p[key])
 			if relative == int(p["id"]) or (relative != -1 and registry.find("characters", relative).is_empty()):
@@ -277,7 +289,7 @@ static func validate_base(s: Dictionary) -> bool:
 	return true
 
 static func validate(s: Dictionary) -> bool:
-	return s.get("schema_version") == VERSION and validate_v17(s) and ClanMigration.unified(s) and valid_clan_managers(s)
+	return s.get("schema_version") == VERSION and validate_v17(s) and ClanMigration.unified(s) and valid_clan_managers(s) and Legacy.validate(s)
 
 ## Current ownership policy: clan managers must belong to the owning clan.
 static func valid_clan_managers(s: Dictionary) -> bool:
@@ -294,10 +306,10 @@ static func valid_clan_managers(s: Dictionary) -> bool:
 	return true
 
 static func validate_v17(s: Dictionary) -> bool:
-	return s.get("schema_version") in [17, 18] and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) and Land.validate(s) and Land.validate_development(s) and Facilities.validate(s)
+	return s.get("schema_version") in [17, 18, 19] and validate_v6(s) and Regions.validate(s) and Lineage.validate(s) and Marriage.validate(s) and Lineage.validate_adoption(s) and Population.validate(s) and Anonymous.validate(s) and Land.validate(s) and Land.validate_development(s) and Facilities.validate(s)
 
 static func validate_v6(s: Dictionary) -> bool:
-	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] or not validate_base(s):
+	if s.get("schema_version") not in [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] or not validate_base(s):
 		push_warning("validate: if s.get(\"schema_version\") != VERSION or not validate_base(s):")
 		return false
 	if not valid_int(s.get("last_lifecycle_day")) or s["last_lifecycle_day"] < 0 or s["last_lifecycle_day"] > s["day"] or int(s["last_lifecycle_day"]) % 30 != 0:

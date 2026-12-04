@@ -1,4 +1,5 @@
 extends RefCounted
+const Legacy = preload("res://core/clan_legacy.gd")
 const Archive = preload("res://core/person_archive.gd")
 ## Stored, disjoint population cohorts. Existing named people are never erased.
 ## No individual genealogy invented for children of anonymous couples.
@@ -61,19 +62,20 @@ static func feed(groups: Array, ratio: float) -> void:
 		g["health"] = p["health"]
 		g["nutrition"] = p["nutrition"]
 
-static func add(s: Dictionary, household_id: int, birth_day: int, sex: String, count: int, father_id: int = -1, mother_id: int = -1, birth_status: String = "unknown", married: bool = false, health: int = 90, nutrition: int = 90) -> void:
+static func add(s: Dictionary, household_id: int, birth_day: int, sex: String, count: int, father_id: int = -1, mother_id: int = -1, birth_status: String = "unknown", married: bool = false, health: int = 90, nutrition: int = 90, birth_legacy: Dictionary = {}) -> void:
 	if count <= 0:
 		return
+	var snapshot := birth_legacy.duplicate(true) if Legacy.valid_levels(birth_legacy) else Legacy.empty_levels()
 	for g in s["population_groups"]:
-		if g["household_id"] == household_id and g["birth_day"] == birth_day and g["sex"] == sex and g["father_id"] == father_id and g["mother_id"] == mother_id and g["birth_status"] == birth_status and g["married"] == married and g["health"] == health and g["nutrition"] == nutrition:
+		if g["household_id"] == household_id and g["birth_day"] == birth_day and g["sex"] == sex and g["father_id"] == father_id and g["mother_id"] == mother_id and g["birth_status"] == birth_status and g["married"] == married and g["health"] == health and g["nutrition"] == nutrition and g.get("birth_legacy", Legacy.empty_levels()) == snapshot:
 			g["count"] += count
 			return
 	var id := int(s["next_population_group_id"])
 	s["next_population_group_id"] = id + 1
-	s["population_groups"].append({"id": id, "household_id": household_id, "birth_day": birth_day, "sex": sex, "count": count, "father_id": father_id, "mother_id": mother_id, "birth_status": birth_status, "married": married, "health": health, "nutrition": nutrition})
+	s["population_groups"].append({"id": id, "household_id": household_id, "birth_day": birth_day, "sex": sex, "count": count, "father_id": father_id, "mother_id": mother_id, "birth_status": birth_status, "married": married, "health": health, "nutrition": nutrition, "birth_legacy": snapshot})
 
 static func record_birth(s: Dictionary, household_id: int, day: int, sex: String, count: int, father_id: int = -1, mother_id: int = -1, birth_status: String = "unknown") -> void:
-	add(s, household_id, day, sex, count, father_id, mother_id, birth_status)
+	add(s, household_id, day, sex, count, father_id, mother_id, birth_status, false, 90, 90, Legacy.household_levels(s, household_id))
 	s["anonymous_births"] += count
 
 static func last_births(s: Dictionary, result: Dictionary) -> void:
@@ -130,7 +132,7 @@ static func settle(s: Dictionary, day: int) -> void:
 			var amount := mini(excess, int(g["count"]))
 			g["count"] -= amount
 			excess -= amount
-			add(s, int(household_id), int(g["birth_day"]), sex, amount, int(g["father_id"]), int(g["mother_id"]), str(g["birth_status"]), false, int(g["health"]), int(g["nutrition"]))
+			add(s, int(household_id), int(g["birth_day"]), sex, amount, int(g["father_id"]), int(g["mother_id"]), str(g["birth_status"]), false, int(g["health"]), int(g["nutrition"]), g.get("birth_legacy", Legacy.empty_levels()))
 	# Marriages are external immigration, with the same provisional 20–38 eligibility as named people.
 	# Keep aggregate spouse pairing in the anonymous sector; no invented individual couples.
 	for g in snapshot:
@@ -143,7 +145,7 @@ static func settle(s: Dictionary, day: int) -> void:
 		if amount <= 0:
 			continue
 		g["count"] -= amount
-		add(s, int(g["household_id"]), int(g["birth_day"]), str(g["sex"]), amount, int(g["father_id"]), int(g["mother_id"]), str(g["birth_status"]), true, int(g["health"]), int(g["nutrition"]))
+		add(s, int(g["household_id"]), int(g["birth_day"]), str(g["sex"]), amount, int(g["father_id"]), int(g["mother_id"]), str(g["birth_status"]), true, int(g["health"]), int(g["nutrition"]), g.get("birth_legacy", Legacy.empty_levels()))
 		var other := "女" if g["sex"] == "男" else "男"
 		add(s, int(g["household_id"]), day - maxi(18, age - 2) * 360, other, amount, -1, -1, "married_in", true)
 		s["anonymous_immigration"] += amount

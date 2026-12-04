@@ -14,7 +14,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "migration")
+	check(s["schema_version"] == 19, "migration")
 	var p := Life.lookup(s, "characters", 1)
 	check(Marriage.has_wife(s, 1), "legacy wife")
 	Life.marry(s, p, 0, "concubine")

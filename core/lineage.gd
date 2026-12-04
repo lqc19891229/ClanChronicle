@@ -1,4 +1,6 @@
 extends RefCounted
+const Abilities = preload("res://core/person_abilities.gd")
+const Legacy = preload("res://core/clan_legacy.gd")
 const Archive = preload("res://core/person_archive.gd")
 ## Ritual succession is independent of adult executive office and private property.
 const Health = preload("res://core/health.gd")
@@ -197,8 +199,8 @@ static func talent_candidates(s: Dictionary, clan_id: int) -> Array:
 		if living(p) and p["clan_id"] == clan_id and p.get("talent_discovered", false) and not is_core(s, p):
 			result.append(p)
 	result.sort_custom(func(a, b):
-		var av := int(a["skills"].max())
-		var bv := int(b["skills"].max())
+		var av := Abilities.maximum(a)
+		var bv := Abilities.maximum(b)
 		return av > bv if av != bv else a["id"] < b["id"])
 	return result
 
@@ -208,13 +210,12 @@ static func assess_potential(p: Dictionary, day: int) -> void:
 	if not living(p) or p.get("potential_assessed", true) or Health.age(p, day) < 18:
 		return
 	var environment := floori((float(p["health"]) + float(p["nutrition"])) / 20.0)
-	for i in range(6):
-		var hash_value := ("%d:%d:ability" % [p["id"], i]).sha256_text().substr(0, 8).hex_to_int()
-		# Base 15..65; health/nutrition adjustment 0..10; rare aptitude bonus 15.
+	for key in Legacy.DOMAINS:
+		var hash_value := ("%d:%s:ability" % [p["id"], key]).sha256_text().substr(0, 8).hex_to_int()
 		var ability := 15 + hash_value % 51 + environment
-		if hash_value % 100 < 5:
+		if key in p["high_aptitudes"]:
 			ability += 15
-		p["skills"][i] = clampi(maxi(int(p["skills"][i]), ability), 0, 100)
+		p["abilities"][key] = clampi(maxi(int(p["abilities"][key]), ability), 0, 100)
 	p["potential_assessed"] = true
 
 static func evaluate_talents(s: Dictionary, day: int) -> void:
@@ -230,7 +231,7 @@ static func evaluate_talents(s: Dictionary, day: int) -> void:
 		var years := Health.age(p, day)
 		if years < 18 or years > 45 or p["health"] < 50:
 			continue
-		var score := int(p["skills"].max())
+		var score := Abilities.maximum(p)
 		# Discover an existing skilled person; no new population or reroll of abilities.
 		var chance := clampi((score - 39) * 100, 0, 6000)
 		var roll := ("%d:%d:talent" % [p["id"], year]).sha256_text().substr(0, 8).hex_to_int() % 10000

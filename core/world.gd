@@ -5,6 +5,7 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+const Estate = preload("res://core/estate.gd")
 const Facilities = preload("res://core/facility_construction.gd")
 const Land = preload("res://core/land_market.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
@@ -155,6 +156,14 @@ func cancel_facility(enterprise_id: int) -> bool:
 		return false
 	var candidate := world_state.duplicate(true)
 	if not Facilities.cancel(candidate, int(candidate["player_clan_id"]), enterprise_id):
+		return false
+	return replace_world(candidate)
+
+func appoint_estate_manager(key: String, person_id: int) -> bool:
+	if advancing or world_state.is_empty():
+		return false
+	var candidate := world_state.duplicate(true)
+	if not Estate.appoint(candidate, key, person_id):
 		return false
 	return replace_world(candidate)
 

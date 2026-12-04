@@ -4,11 +4,9 @@ const Archive = preload("res://core/person_archive.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
 const Marriage = preload("res://core/marriage.gd")
-const Inheritance = preload("res://core/inheritance.gd")
 const Lineage = preload("res://core/lineage.gd")
 const Health = preload("res://core/health.gd")
 const Rules = preload("res://core/simulation_rules.gd")
-const Economy = preload("res://core/economy.gd")
 
 static func alive(p: Dictionary) -> bool:
 	return not p.is_empty() and int(p.get("death_day", -1)) == -1
@@ -228,7 +226,6 @@ static func die(s: Dictionary, p: Dictionary, day: int) -> void:
 		return
 	p["death_day"] = day
 	Marriage.end_for(s, p, day)
-	Inheritance.settle(s, p)
 	note(s, "%s去世，享年%d岁" % [p["name"], age(p, day)])
 
 static func choose_head(s: Dictionary, key: String, id: int) -> int:
@@ -283,20 +280,27 @@ static func repair_heads(s: Dictionary) -> void:
 			var owner := lookup(s, str(a["owner_kind"]), int(a["owner_id"]))
 			e["manager_id"] = int(owner.get("head_id", owner.get("leader_id", -1)))
 
-static func split(s: Dictionary, p: Dictionary) -> bool:
+## Household organization only; no ownership or personal inheritance rules.
+static func can_split(s: Dictionary, p: Dictionary) -> bool:
 	if not alive(p):
 		return false
 	var h := lookup(s, "households", int(p["household_id"]))
-	if h.is_empty() or h["head_id"] == p["id"]:
+	if h.is_empty() or h.get("closed", false) or h["head_id"] == p["id"]:
 		return false
 	var clan := lookup(s, "clans", int(p["clan_id"]))
 	if clan.get("lineage_holder_id", -1) == p["id"]:
 		return false
 	if p["sex"] != "男" or age(p, int(s["day"])) < 25 or p["health"] < 50:
 		return false
-	var shares := Inheritance.partition_count(s, h, p)
-	if shares <= 1:
+	# Preserve the existing co-resident adult son's eligibility.
+	if p["father_id"] != h["head_id"]:
 		return false
+	return not Marriage.partners(s, int(p["id"])).is_empty()
+
+static func split(s: Dictionary, p: Dictionary) -> bool:
+	if not can_split(s, p):
+		return false
+	var h := lookup(s, "households", int(p["household_id"]))
 	var partners := Marriage.partners(s, int(p["id"]))
 	if partners.is_empty():
 		return false
@@ -351,35 +355,15 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	var id := next_id(s, "households")
 	var new_h := {"id": id, "name": str(p["name"]) + "家", "branch_id": h["branch_id"], "settlement_id": h["settlement_id"], "head_id": p["id"]}
 	s["households"].append(new_h)
-	var target := new_account(s, "households", id)
-	if s.get("schema_version", 0) < 18:
-		var source := Economy.account(s, "households", int(h["id"]))
-		for resource in ["cash", "grain"]:
-			var amount := int(int(source[resource]) / shares)
-			Economy.transfer(s, source, target, resource, amount, "分家析产")
-		for a in s["assets"].duplicate():
-			if a["owner_kind"] != "households" or a["owner_id"] != h["id"]:
-				continue
-			var area := int(int(a["area"]) / shares)
-			if area <= 0:
-				continue
-			a["area"] -= area
-			var part: Dictionary = a.duplicate(true)
-			part["id"] = next_id(s, "assets")
-			part["owner_id"] = id
-			part["area"] = area
-			part["name"] = new_h["name"] + "田地"
-			s["assets"].append(part)
-			s["enterprises"].append({"id": next_id(s, "enterprises"), "asset_id": part["id"], "name": new_h["name"] + "田庄", "manager_id": p["id"], "policy": "self_farm", "last_harvest": 0, "facilities": []})
+	new_account(s, "households", id)
 	for q in members:
 		q["household_id"] = id
 	for g in moving_groups:
 		g["household_id"] = id
-	note(s, "%s另立%d人家庭，宗族资产不分割" % [p["name"], moving_count] if s.get("schema_version", 0) >= 18 else "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], moving_count, shares])
+	note(s, "%s另立%d人家庭，宗族资产不分割" % [p["name"], moving_count])
 	return true
 
 ## Archive extinct households without deleting historical IDs or ledger accounts.
-## Closest living relative by relationship tier, then ID; otherwise clan public account.
 static func close_extinct(s: Dictionary) -> void:
 	var occupied: Dictionary = {}
 	for p in s["characters"]:
@@ -391,48 +375,9 @@ static func close_extinct(s: Dictionary) -> void:
 	for h in s["households"]:
 		if occupied.has(h["id"]) or h.get("closed", false):
 			continue
-		if s.get("schema_version", 0) >= 18:
-			h["closed"] = true
-			h["head_id"] = -1
-			note(s, "%s家庭注销，宗族资产不变" % h["name"])
-			continue
-		var former: Dictionary = {}
-		var parents: Dictionary = {}
-		for p in Archive.all(s):
-			if p["household_id"] == h["id"]:
-				former[p["id"]] = true
-				for parent_id in [p["father_id"], p["mother_id"]]:
-					if parent_id != -1:
-						parents[parent_id] = true
-		var best: Dictionary = {}
-		var best_rank := 99
-		for p in s["characters"]:
-			if not alive(p) or p["household_id"] == h["id"]:
-				continue
-			var rank := 99
-			if former.has(p["father_id"]) or former.has(p["mother_id"]):
-				rank = 0
-			elif parents.has(p["id"]):
-				rank = 1
-			elif parents.has(p["father_id"]) or parents.has(p["mother_id"]):
-				rank = 2
-			if rank < 99 and (rank < best_rank or (rank == best_rank and int(p["id"]) < int(best.get("id", 0)))):
-				best = p
-				best_rank = rank
-		var branch := lookup(s, "branches", int(h["branch_id"]))
-		var kind := "clans" if best.is_empty() else "households"
-		var id := int(branch["clan_id"]) if best.is_empty() else int(best["household_id"])
-		var source := Economy.account(s, "households", int(h["id"]))
-		var target := Economy.account(s, kind, id)
-		for resource in ["cash", "grain"]:
-			Economy.transfer(s, source, target, resource, int(source[resource]), "绝户清算")
-		for asset in s["assets"]:
-			if asset["owner_kind"] == "households" and asset["owner_id"] == h["id"]:
-				asset["owner_kind"] = kind
-				asset["owner_id"] = id
 		h["closed"] = true
 		h["head_id"] = -1
-		note(s, "%s绝户，财产已清算" % h["name"])
+		note(s, "%s家庭注销，宗族资产不变" % h["name"])
 
 static func settle(s: Dictionary, day: int) -> void:
 	if day % 30 != 0 or day <= int(s.get("last_lifecycle_day", 0)):

@@ -161,13 +161,20 @@ static func settle_unified(s: Dictionary, day: int, cohorts: Dictionary, anonymo
 		var enterprises: Array = s["enterprises"].duplicate()
 		enterprises.sort_custom(func(a, b): return a["id"] < b["id"])
 		var capacity := float(Rules.get_value("mu_per_worker"))
+		# Allocate the local harvest capacity proportionally to operated land.
+		var area_by_place: Dictionary = {}
+		for e in enterprises:
+			var asset: Dictionary = asset_by_id.get(e["asset_id"], {})
+			if asset.get("owner_kind") == "clans":
+				var key := "%d:%d" % [asset["owner_id"], asset["settlement_id"]]
+				area_by_place[key] = int(area_by_place.get(key, 0)) + int(asset["area"])
 		for e in enterprises:
 			var asset: Dictionary = asset_by_id.get(e["asset_id"], {})
 			if asset.get("owner_kind") != "clans":
 				continue
 			var key := "%d:%d" % [asset["owner_id"], asset["settlement_id"]]
-			var cultivated := minf(float(asset["area"]), float(pools.get(key, 0.0)) * capacity)
-			pools[key] = maxf(0.0, float(pools.get(key, 0.0)) - cultivated / capacity)
+			var share := clampf(float(pools.get(key, 0.0)) * capacity / float(area_by_place[key]), 0.0, 1.0)
+			var cultivated := float(asset["area"]) * share
 			var manager: Dictionary = person_by_id.get(e["manager_id"], {})
 			var skill := 50
 			if not manager.is_empty() and manager["death_day"] == -1 and manager["clan_id"] == asset["owner_id"]:

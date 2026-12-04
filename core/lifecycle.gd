@@ -66,7 +66,7 @@ static func new_account(s: Dictionary, kind: String, id: int) -> Dictionary:
 	s["accounts"].append(a)
 	return a
 
-static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: String, name: String, father: int = -1, mother: int = -1) -> Dictionary:
+static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: String, name: String, father: int = -1, mother: int = -1, deferred_assessment: bool = false) -> Dictionary:
 	var id := next_id(s, "characters")
 	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "abilities": Abilities.blank()}
 	p["birth_status"] = "wife" if father != -1 and mother != -1 else "married_in"
@@ -76,7 +76,7 @@ static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: Str
 	var snapshot := Legacy.levels(s, int(p["clan_id"])) if birth == s["day"] and father != -1 and mother != -1 else Legacy.empty_levels()
 	Abilities.initialize_birth(p, snapshot)
 	# Adult immigrants are assessed without clan birth benefits.
-	if birth != s["day"] and father == -1 and mother == -1:
+	if not deferred_assessment and birth != s["day"] and father == -1 and mother == -1:
 		Lineage.assess_potential(p, int(s["day"]))
 	s["characters"].append(p)
 	new_account(s, "characters", id)
@@ -109,7 +109,7 @@ static func materialize_one(s: Dictionary, g: Dictionary, day: int, talent: bool
 	if h.is_empty() or b.is_empty() or h.get("closed", false):
 		return {}
 	var template := {"household_id": h["id"], "branch_id": b["id"], "clan_id": b["clan_id"], "settlement_id": h["settlement_id"]}
-	var p := add_person(s, template, int(g["birth_day"]), str(g["sex"]), "%s族人%d" % [b["name"], next_id(s, "characters")], int(g["father_id"]), int(g["mother_id"]))
+	var p := add_person(s, template, int(g["birth_day"]), str(g["sex"]), "%s族人%d" % [b["name"], next_id(s, "characters")], int(g["father_id"]), int(g["mother_id"]), true)
 	p["birth_status"] = g["birth_status"]
 	p["health"] = g["health"]
 	p["nutrition"] = g["nutrition"]

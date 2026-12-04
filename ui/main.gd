@@ -4,7 +4,7 @@ const EstateManager = preload("res://ui/estate/estate_manager.gd")
 const Tiers = preload("res://core/person_tiers.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
-const Inheritance = preload("res://core/inheritance.gd")
+const Life = preload("res://core/lifecycle.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const FacilityRules = preload("res://core/facility_rules.gd")
@@ -255,6 +255,9 @@ func refresh_navigation() -> void:
         subnav_buttons[key].set_pressed_no_signal(key == active_tab)
 
 func refresh() -> void:
+    if not World.simulation_error.is_empty():
+        pause_time()
+        status_label.text = World.simulation_error
     refresh_navigation()
     var state: Dictionary = World.state
     if state.is_empty():
@@ -409,8 +412,7 @@ func roster(mode: String = "all") -> void:
     detail.add_child(text_label("生父：%s" % World.person_name(int(selected["father_id"]))))
     if selected.get("adoptive_father_id", -1) != -1:
         detail.add_child(text_label("承宗父：%s" % World.person_name(int(selected["adoptive_father_id"]))))
-    var household := World.entity("households", int(selected["household_id"]))
-    if Lineage.is_core(World.world_state, selected) and Inheritance.partition_count(World.world_state, household, selected) > 1 and World.age_of(selected) >= 25 and selected["sex"] == "男":
+    if Lineage.is_core(World.world_state, selected) and Life.can_split(World.world_state, selected):
         detail.add_child(button("申请另立家庭", arrange_partition.bind(int(selected["id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
     detail.add_child(text_label("婚姻与出身", 20, GOLD))
@@ -754,6 +756,24 @@ func property_book() -> void:
     public_box.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [int(c["land"]), int(c["cash"]), ("%.2f" % (float(c["grain"]) / 400.0))]))
     public_box.add_child(text_label("宗族口粮按月统一结算；国家、独立民户账户不属于宗族。", 16, MUTED))
 
+    var s: Dictionary = World.world_state
+    var clan_id := int(s["player_clan_id"])
+    var ledger = panel(content)
+    ledger.add_child(text_label("最近本族账户流水", 20, GOLD))
+    var shown := 0
+    var account_ids: Dictionary = {}
+    for a in s["accounts"]:
+        if a["owner_kind"] == "clans" and int(a["owner_id"]) == clan_id:
+            account_ids[int(a["id"])] = true
+    for i in range(s["ledger"].size() - 1, -1, -1):
+        var entry: Dictionary = s["ledger"][i]
+        if not account_ids.has(int(entry["account_id"])):
+            continue
+        ledger.add_child(text_label("第%d日 | 账户%d | %s | %s %s" % [int(entry["day"]), int(entry["account_id"]), entry["reason"], ("%+.2f" % (float(entry["delta"]) / 400.0) if entry["resource"] == "grain" else "%+d" % int(entry["delta"])), "石" if entry["resource"] == "grain" else "贯"], 15))
+        shown += 1
+        if shown >= 20:
+            break
+
 func estate_management() -> void:
     heading("庄园管理", "宗族统一经营，按聚落归集产业")
     var manager = EstateManager.new()
@@ -778,25 +798,6 @@ func enterprises() -> void:
             if e["asset_id"] == asset["id"]:
                 block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
                 facility_detail(block, asset, e)
-    var ledger = panel(content)
-    ledger.add_child(text_label("最近本族账户流水", 20, GOLD))
-    var shown := 0
-    var account_ids: Dictionary = {}
-    for a in s["accounts"]:
-        if a["owner_kind"] == "clans" and int(a["owner_id"]) == clan_id:
-            account_ids[int(a["id"])] = true
-    for i in range(s["ledger"].size() - 1, -1, -1):
-        var entry: Dictionary = s["ledger"][i]
-        if not account_ids.has(int(entry["account_id"])):
-            continue
-        ledger.add_child(text_label("第%d日 | 账户%d | %s | %s %s" % [int(entry["day"]), int(entry["account_id"]), entry["reason"], ("%+.2f" % (float(entry["delta"]) / 400.0) if entry["resource"] == "grain" else "%+d" % int(entry["delta"])), "石" if entry["resource"] == "grain" else "贯"], 15))
-        shown += 1
-        if shown >= 20:
-            break
-
-func grant_relief(id: int) -> void:
-    status_label.text = "救济粮已拨付" if World.grant_grain(id, 10) else "拨付失败：储粮不足或权限不符"
-
 func chronicle() -> void:
     heading("纪事", "全世界最近发生的经济事件")
     var entries: Array = World.world_state["chronicle"]

@@ -31,7 +31,8 @@ func _initialize() -> void:
 	check(public_account["grain"] == after and family["grain"] == 0, "no double settlement")
 	clock.advance(s, 240)
 	check(public_account["grain"] >= 0, "public stock nonnegative")
-	check(s["enterprises"][0]["last_harvest"] > 0, "estate harvest")
+	for e in s["enterprises"]:
+		check(e["last_harvest"] > 0, "proportional harvest includes every initial farm")
 	check(Schema.validate(s), "post settlement validation")
 	var path := "user://economy_test.json"
 	check(Store.write(s, path) == OK, "save")

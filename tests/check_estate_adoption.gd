@@ -3,7 +3,6 @@ const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Life = preload("res://core/lifecycle.gd")
 const Lineage = preload("res://core/lineage.gd")
-const Inheritance = preload("res://core/inheritance.gd")
 const Economy = preload("res://core/economy.gd")
 var failures := 0
 func check(ok: bool, label: String) -> void:
@@ -23,8 +22,7 @@ func _initialize() -> void:
 	var father := Lineage.person(s, 1)
 	Life.die(s, Lineage.person(s, 5), 0)
 	Life.repair_heads(s)
-	var distribution := Inheritance.shares(s, father, 101)
-	check(distribution.get(2, 0) == 51 and distribution.get(1, 0) == 50, "grandson representation")
+	check(Economy.summary(s, "clans", 1)["land"] == 320, "death preserves clan land")
 	Life.die(s, Lineage.person(s, 7), 0)
 	Life.die(s, Lineage.person(s, 3), 0)
 	Life.repair_heads(s)

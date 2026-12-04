@@ -32,7 +32,7 @@ var timer: Timer
 const MENU_GROUPS = {
     "宗族": [["总览", "宗族总览"], ["本部", "宗族本部"], ["家谱", "家谱"], ["房支家庭", "房支与家庭"]],
     "人物": [["核心人物", "核心人物"], ["人才库", "人才库"], ["人物名册", "人物名册"]],
-    "庄园": [["庄园总览", "庄园管理"], ["产业明细", "产业经营"], ["设施", "庄园设施"], ["人口", "庄园人口"]],
+    "庄园": [["庄园总览", "庄园管理"], ["产业", "产业经营"], ["设施", "庄园设施"], ["人口", "庄园人口"]],
     "商业": [["商品库存", "商品库存"], ["地区市场", "地区市场"], ["贸易运输", "贸易运输"], ["财产账簿", "财产账簿"]],
     "天下": [["行政区域", "国家与地区"], ["地方资源", "地方资源"], ["政治势力", "政治势力"]],
     "纪事": [["宗族纪事", "纪事"], ["历史档案", "历史档案"]]
@@ -219,6 +219,8 @@ func show_tab(tab: String) -> void:
         content_scroll.scroll_vertical = 0
         if tab == "庄园管理" and (previous_group == group or not remembered_pages.has(group)):
             estate_page = "总览"
+        elif tab == "产业经营":
+            estate_page = "产业"
         elif tab == "庄园设施":
             estate_page = "设施"
         elif tab == "庄园人口":
@@ -258,6 +260,11 @@ func refresh() -> void:
     if not World.simulation_error.is_empty():
         pause_time()
         status_label.text = World.simulation_error
+        for child in content.get_children():
+            content.remove_child(child)
+            child.queue_free()
+        content.add_child(text_label(World.simulation_error, 20, GOLD))
+        return
     refresh_navigation()
     var state: Dictionary = World.state
     if state.is_empty():
@@ -290,8 +297,7 @@ func refresh() -> void:
         "地区市场": market_preview()
         "贸易运输": planned_page("贸易运输", "商品运输、自动采购和销售尚未实现。")
         "国家与地区", "地方资源", "政治势力": geography()
-        "庄园管理", "庄园设施", "庄园人口": estate_management()
-        "产业经营": enterprises()
+        "庄园管理", "产业经营", "庄园设施", "庄园人口": estate_management()
         "纪事": chronicle()
 
 func headquarters_preview() -> void:
@@ -705,7 +711,7 @@ func change_region_tab(index: int) -> void:
 
 func choose_estate_page(tab: String) -> void:
     estate_page = tab
-    active_tab = "庄园设施" if tab == "设施" else ("庄园人口" if tab == "人口" else "庄园管理")
+    active_tab = {"产业": "产业经营", "设施": "庄园设施", "人口": "庄园人口", "总览": "庄园管理"}.get(tab, "庄园管理")
     remembered_pages["庄园"] = active_tab
     refresh()
 
@@ -780,24 +786,6 @@ func estate_management() -> void:
     content.add_child(manager)
     manager.setup(self, estate_group_key, estate_enterprise_id, estate_page)
 
-func enterprises() -> void:
-    heading("产业经营", "每年九月末秋收；按年龄及实际粮食满足率结算口粮")
-    var s: Dictionary = World.world_state
-    var clan_id := int(s["player_clan_id"])
-    for asset in s["assets"]:
-        var kind := str(asset["owner_kind"])
-        var owner_id := int(asset["owner_id"])
-        if kind != "clans" or owner_id != clan_id:
-            continue
-        var block = panel(content)
-        block.add_child(text_label(str(asset["name"]), 21, GOLD))
-        var property_owner := World.entity(kind, owner_id)
-        var settlement := World.entity("settlements", int(asset["settlement_id"]))
-        block.add_child(text_label("产权：%s | 地点：%s | 面积：%d亩" % [property_owner["name"], settlement["name"], int(asset["area"])]))
-        for e in s["enterprises"]:
-            if e["asset_id"] == asset["id"]:
-                block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
-                facility_detail(block, asset, e)
 func chronicle() -> void:
     heading("纪事", "全世界最近发生的经济事件")
     var entries: Array = World.world_state["chronicle"]

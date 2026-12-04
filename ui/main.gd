@@ -1,5 +1,6 @@
 extends Control
 
+const EstateManager = preload("res://ui/estate/estate_manager.gd")
 const Tiers = preload("res://core/person_tiers.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
@@ -14,6 +15,9 @@ const RegionMap = preload("res://ui/region_map.gd")
 var selected_region := -1
 var region_tab := 0
 var selected_estate := -1
+var estate_group_key := ""
+var estate_enterprise_id := -1
+var estate_page := "总览"
 const INK = Color("e9dfc8")
 const MUTED = Color("a9b2a5")
 const GOLD = Color("c5a36a")
@@ -131,7 +135,7 @@ func build_ui() -> void:
     nav.add_theme_constant_override("separation", 8)
     sidebar.add_child(nav)
     nav.add_child(text_label("宗族事务", 17, GOLD))
-    for tab in ["宗族总览", "人物名册", "人才库", "历史档案", "房支与家庭", "家谱", "财产账簿", "国家与地区", "产业经营", "纪事"]:
+    for tab in ["宗族总览", "人物名册", "人才库", "历史档案", "房支与家庭", "家谱", "财产账簿", "国家与地区", "庄园管理", "产业经营", "纪事"]:
         var b = button(tab, show_tab.bind(tab))
         b.toggle_mode = true
         nav_buttons[tab] = b
@@ -145,7 +149,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.5a · 产业设施", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.5b · 庄园管理", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -196,6 +200,7 @@ func refresh() -> void:
         "家谱": genealogy()
         "财产账簿": property_book()
         "国家与地区": geography()
+        "庄园管理": estate_management()
         "产业经营": enterprises()
         "纪事": chronicle()
 
@@ -621,6 +626,12 @@ func property_book() -> void:
     var total = panel(content)
     total.add_child(text_label("全族关联资产（不可全部调动）", 21, GOLD))
     total.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [land + int(c["land"]), cash + int(c["cash"]), "%.2f" % (float(grain + int(c["grain"])) / 400.0)]))
+
+func estate_management() -> void:
+    heading("庄园管理", "按产权主体与聚落归集现有地产，公私产权独立")
+    var manager = EstateManager.new()
+    content.add_child(manager)
+    manager.setup(self, estate_group_key, estate_enterprise_id, estate_page)
 
 func enterprises() -> void:
     heading("产业经营", "每年九月末秋收；按年龄及实际粮食满足率结算口粮")

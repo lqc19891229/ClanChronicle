@@ -14,7 +14,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 17, "schema")
+	check(s["schema_version"] == 18, "schema")
 	var old := s.duplicate(true)
 	old["schema_version"] = 14
 	for key in ["local_households", "land_resources", "land_listings"]:

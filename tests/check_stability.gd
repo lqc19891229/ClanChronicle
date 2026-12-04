@@ -19,7 +19,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 17, "schema 17")
+	check(s["schema_version"] == 18, "schema 18")
 	var p: Dictionary = s["characters"][2]
 	check(Household.demand([p], 0) == 100, "adult ration exact")
 	check(Household.demand([p,p,p,p], 0) == 4 * Household.demand([p], 0), "ration additive")
@@ -30,11 +30,14 @@ func _initialize() -> void:
 	relief_state["day"] = 30
 	Economy.settle_month(relief_state, 30)
 	check(Economy.account(relief_state, "clans", 1)["grain"] == 0, "relief uses available stock")
-	var served: Dictionary = {}
+	var ration := 0
 	for entry in relief_state["ledger"]:
-		if entry["reason"] == "自动救济" and entry["delta"] > 0:
-			served[entry["account_id"]] = true
-	check(served.size() == 6, "proportional relief reaches all households")
+		if entry["reason"] == "宗族统一口粮":
+			ration -= int(entry["delta"])
+	check(ration == 600, "ration consumed once")
+	for a in relief_state["accounts"]:
+		if a["owner_kind"] == "households":
+			check(a["grain"] == 0, "no household stock")
 	var cash := total(s, "cash")
 	var grain := total(s, "grain")
 	var household_id := int(p["household_id"])

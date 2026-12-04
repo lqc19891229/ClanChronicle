@@ -15,7 +15,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 17, "schema")
+	check(s["schema_version"] == 18, "schema")
 	var legacy := s.duplicate(true)
 	legacy["schema_version"] = 16
 	for key in ["facility_projects", "next_facility_project_id", "last_facility_day"]:

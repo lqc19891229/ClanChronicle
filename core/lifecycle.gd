@@ -352,29 +352,30 @@ static func split(s: Dictionary, p: Dictionary) -> bool:
 	var new_h := {"id": id, "name": str(p["name"]) + "家", "branch_id": h["branch_id"], "settlement_id": h["settlement_id"], "head_id": p["id"]}
 	s["households"].append(new_h)
 	var target := new_account(s, "households", id)
-	var source := Economy.account(s, "households", int(h["id"]))
-	for resource in ["cash", "grain"]:
-		var amount := int(int(source[resource]) / shares)
-		Economy.transfer(s, source, target, resource, amount, "分家析产")
-	for a in s["assets"].duplicate():
-		if a["owner_kind"] != "households" or a["owner_id"] != h["id"]:
-			continue
-		var area := int(int(a["area"]) / shares)
-		if area <= 0:
-			continue
-		a["area"] -= area
-		var part: Dictionary = a.duplicate(true)
-		part["id"] = next_id(s, "assets")
-		part["owner_id"] = id
-		part["area"] = area
-		part["name"] = new_h["name"] + "田地"
-		s["assets"].append(part)
-		s["enterprises"].append({"id": next_id(s, "enterprises"), "asset_id": part["id"], "name": new_h["name"] + "田庄", "manager_id": p["id"], "policy": "self_farm", "last_harvest": 0, "facilities": []})
+	if s.get("schema_version", 0) < 18:
+		var source := Economy.account(s, "households", int(h["id"]))
+		for resource in ["cash", "grain"]:
+			var amount := int(int(source[resource]) / shares)
+			Economy.transfer(s, source, target, resource, amount, "分家析产")
+		for a in s["assets"].duplicate():
+			if a["owner_kind"] != "households" or a["owner_id"] != h["id"]:
+				continue
+			var area := int(int(a["area"]) / shares)
+			if area <= 0:
+				continue
+			a["area"] -= area
+			var part: Dictionary = a.duplicate(true)
+			part["id"] = next_id(s, "assets")
+			part["owner_id"] = id
+			part["area"] = area
+			part["name"] = new_h["name"] + "田地"
+			s["assets"].append(part)
+			s["enterprises"].append({"id": next_id(s, "enterprises"), "asset_id": part["id"], "name": new_h["name"] + "田庄", "manager_id": p["id"], "policy": "self_farm", "last_harvest": 0, "facilities": []})
 	for q in members:
 		q["household_id"] = id
 	for g in moving_groups:
 		g["household_id"] = id
-	note(s, "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], moving_count, shares])
+	note(s, "%s另立%d人家庭，宗族资产不分割" % [p["name"], moving_count] if s.get("schema_version", 0) >= 18 else "%s分家，另立%d人家庭，按%d份取一份共有财产" % [p["name"], moving_count, shares])
 	return true
 
 ## Archive extinct households without deleting historical IDs or ledger accounts.
@@ -389,6 +390,11 @@ static func close_extinct(s: Dictionary) -> void:
 			occupied[g["household_id"]] = true
 	for h in s["households"]:
 		if occupied.has(h["id"]) or h.get("closed", false):
+			continue
+		if s.get("schema_version", 0) >= 18:
+			h["closed"] = true
+			h["head_id"] = -1
+			note(s, "%s家庭注销，宗族资产不变" % h["name"])
 			continue
 		var former: Dictionary = {}
 		var parents: Dictionary = {}

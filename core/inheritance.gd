@@ -75,6 +75,8 @@ static func partition_count(s: Dictionary, h: Dictionary, p: Dictionary) -> int:
 	return count
 
 static func settle(s: Dictionary, p: Dictionary) -> void:
+	if s.get("schema_version", 0) >= 18:
+		return # Clan operational assets never pass through personal inheritance.
 	var source := Economy.account(s, "characters", int(p["id"]))
 	for resource in ["cash", "grain"]:
 		var distribution := shares(s, p, int(source[resource]))

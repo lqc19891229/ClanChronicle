@@ -46,8 +46,8 @@ func _initialize() -> void:
 	for key in ["clans", "polities", "regions", "settlements", "player_clan_id"]:
 		legacy.erase(key)
 	check(Schema.validate(Schema.migrate(legacy)), "legacy migration")
-	check(Economy.summary(s, "clans", 1)["land"] == 80, "public land")
-	check(Economy.summary(s, "households", 1)["land"] == 40, "household land")
+	check(Economy.summary(s, "clans", 1)["land"] == 320, "unified land")
+	check(Economy.summary(s, "households", 1)["land"] == 0, "no household land")
 	var path := "user://foundation_test.json"
 	check(Store.write(s, path) == OK, "save test")
 	check(Store.write(s, path) == OK, "overwrite test")

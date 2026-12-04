@@ -191,7 +191,7 @@ static func labor(s: Dictionary, clan_id: int, settlement_id: int) -> float:
 	for g in s.get("population_groups", []):
 		if homes.has(g["household_id"]):
 			total += Anonymous.labor([g], int(s["day"]))
-	return total * clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
+	return total if s.get("schema_version", 0) >= 18 else total * clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
 
 static func start_project(s: Dictionary, clan_id: int, settlement_id: int, area: int) -> bool:
 	for project in s.get("facility_projects", []):

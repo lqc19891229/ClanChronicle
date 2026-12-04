@@ -1,9 +1,7 @@
 extends RefCounted
-## Preparation for unified clan economy. Not invoked by World or Schema yet.
-## The candidate must not enter the old household-based monthly settlement.
+## Schema 17 to 18 operational ownership migration.
 const Economy = preload("res://core/economy.gd")
 const Archive = preload("res://core/person_archive.gd")
-const Regions = preload("res://core/region_economy.gd")
 
 ## Resolve membership through canonical kinship, never through shared settlement.
 static func membership(s: Dictionary) -> Dictionary:
@@ -83,3 +81,12 @@ static func prepare(s: Dictionary) -> Dictionary:
 			return {}
 	candidate["chronicle"].append({"day": candidate["day"], "text": "宗族经营资产归集；原账户及产业记录保留"})
 	return candidate
+
+static func unified(s: Dictionary) -> bool:
+	for a in s["accounts"]:
+		if a["owner_kind"] in ["branches", "households", "characters"] and (a["cash"] != 0 or a["grain"] != 0):
+			return false
+	for a in s["assets"]:
+		if a["owner_kind"] in ["branches", "households", "characters"]:
+			return false
+	return true

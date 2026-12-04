@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Land = preload("res://core/land_market.gd")
@@ -14,9 +15,9 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema")
+	check(s["schema_version"] == 19, "schema")
 	Land.seed_new_game(s)
-	var old := s.duplicate(true)
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 15
 	old.erase("land_projects")
 	old.erase("last_land_day")

@@ -4,7 +4,6 @@ const Schema = preload("res://core/world_schema.gd")
 const Life = preload("res://core/lifecycle.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Economy = preload("res://core/economy.gd")
-const Inheritance = preload("res://core/inheritance.gd")
 var failures := 0
 func check(ok: bool, message: String) -> void:
 	if not ok:

@@ -87,7 +87,7 @@
   ],
   "mu_per_worker": 20,
   "base_yield": 1.5,
-  "public_labor_share": 0.25,
+
   "adult_monthly_grain": 0.25,
   "birth_monthly": 0.035,
   "marriage_monthly": 0.025,

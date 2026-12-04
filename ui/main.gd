@@ -4,7 +4,7 @@ const EstateManager = preload("res://ui/estate/estate_manager.gd")
 const Tiers = preload("res://core/person_tiers.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
-const Inheritance = preload("res://core/inheritance.gd")
+const Life = preload("res://core/lifecycle.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
 const FacilityRules = preload("res://core/facility_rules.gd")
@@ -32,7 +32,7 @@ var timer: Timer
 const MENU_GROUPS = {
     "宗族": [["总览", "宗族总览"], ["本部", "宗族本部"], ["家谱", "家谱"], ["房支家庭", "房支与家庭"]],
     "人物": [["核心人物", "核心人物"], ["人才库", "人才库"], ["人物名册", "人物名册"]],
-    "庄园": [["庄园总览", "庄园管理"], ["产业明细", "产业经营"], ["设施", "庄园设施"], ["人口", "庄园人口"]],
+    "庄园": [["庄园总览", "庄园管理"], ["产业", "产业经营"], ["设施", "庄园设施"], ["人口", "庄园人口"]],
     "商业": [["商品库存", "商品库存"], ["地区市场", "地区市场"], ["贸易运输", "贸易运输"], ["财产账簿", "财产账簿"]],
     "天下": [["行政区域", "国家与地区"], ["地方资源", "地方资源"], ["政治势力", "政治势力"]],
     "纪事": [["宗族纪事", "纪事"], ["历史档案", "历史档案"]]
@@ -219,6 +219,8 @@ func show_tab(tab: String) -> void:
         content_scroll.scroll_vertical = 0
         if tab == "庄园管理" and (previous_group == group or not remembered_pages.has(group)):
             estate_page = "总览"
+        elif tab == "产业经营":
+            estate_page = "产业"
         elif tab == "庄园设施":
             estate_page = "设施"
         elif tab == "庄园人口":
@@ -255,6 +257,14 @@ func refresh_navigation() -> void:
         subnav_buttons[key].set_pressed_no_signal(key == active_tab)
 
 func refresh() -> void:
+    if not World.simulation_error.is_empty():
+        pause_time()
+        status_label.text = World.simulation_error
+        for child in content.get_children():
+            content.remove_child(child)
+            child.queue_free()
+        content.add_child(text_label(World.simulation_error, 20, GOLD))
+        return
     refresh_navigation()
     var state: Dictionary = World.state
     if state.is_empty():
@@ -287,8 +297,7 @@ func refresh() -> void:
         "地区市场": market_preview()
         "贸易运输": planned_page("贸易运输", "商品运输、自动采购和销售尚未实现。")
         "国家与地区", "地方资源", "政治势力": geography()
-        "庄园管理", "庄园设施", "庄园人口": estate_management()
-        "产业经营": enterprises()
+        "庄园管理", "产业经营", "庄园设施", "庄园人口": estate_management()
         "纪事": chronicle()
 
 func headquarters_preview() -> void:
@@ -409,8 +418,7 @@ func roster(mode: String = "all") -> void:
     detail.add_child(text_label("生父：%s" % World.person_name(int(selected["father_id"]))))
     if selected.get("adoptive_father_id", -1) != -1:
         detail.add_child(text_label("承宗父：%s" % World.person_name(int(selected["adoptive_father_id"]))))
-    var household := World.entity("households", int(selected["household_id"]))
-    if Lineage.is_core(World.world_state, selected) and Inheritance.partition_count(World.world_state, household, selected) > 1 and World.age_of(selected) >= 25 and selected["sex"] == "男":
+    if Lineage.is_core(World.world_state, selected) and Life.can_split(World.world_state, selected):
         detail.add_child(button("申请另立家庭", arrange_partition.bind(int(selected["id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
     detail.add_child(text_label("婚姻与出身", 20, GOLD))
@@ -703,7 +711,7 @@ func change_region_tab(index: int) -> void:
 
 func choose_estate_page(tab: String) -> void:
     estate_page = tab
-    active_tab = "庄园设施" if tab == "设施" else ("庄园人口" if tab == "人口" else "庄园管理")
+    active_tab = {"产业": "产业经营", "设施": "庄园设施", "人口": "庄园人口", "总览": "庄园管理"}.get(tab, "庄园管理")
     remembered_pages["庄园"] = active_tab
     refresh()
 
@@ -754,30 +762,8 @@ func property_book() -> void:
     public_box.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [int(c["land"]), int(c["cash"]), ("%.2f" % (float(c["grain"]) / 400.0))]))
     public_box.add_child(text_label("宗族口粮按月统一结算；国家、独立民户账户不属于宗族。", 16, MUTED))
 
-func estate_management() -> void:
-    heading("庄园管理", "宗族统一经营，按聚落归集产业")
-    var manager = EstateManager.new()
-    content.add_child(manager)
-    manager.setup(self, estate_group_key, estate_enterprise_id, estate_page)
-
-func enterprises() -> void:
-    heading("产业经营", "每年九月末秋收；按年龄及实际粮食满足率结算口粮")
     var s: Dictionary = World.world_state
     var clan_id := int(s["player_clan_id"])
-    for asset in s["assets"]:
-        var kind := str(asset["owner_kind"])
-        var owner_id := int(asset["owner_id"])
-        if kind != "clans" or owner_id != clan_id:
-            continue
-        var block = panel(content)
-        block.add_child(text_label(str(asset["name"]), 21, GOLD))
-        var property_owner := World.entity(kind, owner_id)
-        var settlement := World.entity("settlements", int(asset["settlement_id"]))
-        block.add_child(text_label("产权：%s | 地点：%s | 面积：%d亩" % [property_owner["name"], settlement["name"], int(asset["area"])]))
-        for e in s["enterprises"]:
-            if e["asset_id"] == asset["id"]:
-                block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
-                facility_detail(block, asset, e)
     var ledger = panel(content)
     ledger.add_child(text_label("最近本族账户流水", 20, GOLD))
     var shown := 0
@@ -794,8 +780,11 @@ func enterprises() -> void:
         if shown >= 20:
             break
 
-func grant_relief(id: int) -> void:
-    status_label.text = "救济粮已拨付" if World.grant_grain(id, 10) else "拨付失败：储粮不足或权限不符"
+func estate_management() -> void:
+    heading("庄园管理", "宗族统一经营，按聚落归集产业")
+    var manager = EstateManager.new()
+    content.add_child(manager)
+    manager.setup(self, estate_group_key, estate_enterprise_id, estate_page)
 
 func chronicle() -> void:
     heading("纪事", "全世界最近发生的经济事件")

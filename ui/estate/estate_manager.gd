@@ -45,14 +45,6 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 		left.add_child(b)
 	line(middle, current["name"])
 	line(middle, "%d亩 · %d处产业" % [current["area"], current["enterprises"].size()])
-	var tabs := HBoxContainer.new()
-	middle.add_child(tabs)
-	for name in ["总览", "产业", "设施", "人口", "财务"]:
-		var b: Button = host.button(name, choose.bind(selection, selected_enterprise, name))
-		b.clip_text = true
-		b.toggle_mode = true
-		b.set_pressed_no_signal(page == name)
-		tabs.add_child(b)
 	var chosen: Dictionary = {}
 	for e in current["enterprises"]:
 		if e["id"] == selected_enterprise:
@@ -69,6 +61,7 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 			line(middle, "现阶段经营方式：自耕")
 			line(middle, "宗族统一经营，可任命管事。")
 			line(middle, "商品、契约与独立利润统计待后续版本。")
+			line(middle, "宗族资金与账户流水请查看商业 → 财产账簿。")
 		"产业", "设施":
 			for e in current["enterprises"]:
 				var a := Regions.find_record(current["assets"], int(e["asset_id"]))

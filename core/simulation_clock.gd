@@ -4,12 +4,15 @@ signal day_ended(day: int)
 signal month_started(day: int)
 signal year_started(day: int)
 
+var stop_requested := false
+
 const DAYS_PER_MONTH = 30
 const DAYS_PER_YEAR = 360
 
 func advance(state: Dictionary, days: int) -> void:
 	if days <= 0:
 		return
+	stop_requested = false
 	for i in range(days):
 		var previous := int(state["day"])
 		day_ended.emit(previous)
@@ -17,6 +20,8 @@ func advance(state: Dictionary, days: int) -> void:
 		state["day"] = next
 		if next % DAYS_PER_MONTH == 0:
 			month_started.emit(next)
+			if stop_requested:
+				break
 		if next % DAYS_PER_YEAR == 0:
 			year_started.emit(next)
 

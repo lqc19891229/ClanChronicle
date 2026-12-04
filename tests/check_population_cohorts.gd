@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Pop = preload("res://core/population.gd")
@@ -15,8 +16,8 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 18, "schema 18")
-	var old := s.duplicate(true)
+	check(s["schema_version"] == 19, "schema 19")
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 11
 	for p in old["characters"]:
 		p.erase("potential_assessed")
@@ -38,14 +39,14 @@ func _initialize() -> void:
 	var summary := Pop.clan_summary(s, 1)
 	check(summary["living"] == 24 and summary["core"] + summary["ordinary"] + summary["talents"] == 24, "no population duplication")
 	var child := Lineage.person(s, 7)
-	var skills: Array = child["skills"].duplicate()
+	var skills: Dictionary = child["abilities"].duplicate()
 	Lineage.assess_potential(child, 0)
-	check(not child["potential_assessed"] and child["skills"] == skills, "no early assessment")
+	check(not child["potential_assessed"] and child["abilities"] == skills, "no early assessment")
 	s["day"] = 13 * 360
 	Lineage.assess_potential(child, int(s["day"]))
 	check(child["potential_assessed"], "adult assessment")
-	var assessed: Array = child["skills"].duplicate()
+	var assessed: Dictionary = child["abilities"].duplicate()
 	Lineage.assess_potential(child, int(s["day"]) + 360)
-	check(child["skills"] == assessed, "no reroll")
+	check(child["abilities"] == assessed, "no reroll")
 	print("Population cohort failures: ", failures)
 	quit(0 if failures == 0 else 1)

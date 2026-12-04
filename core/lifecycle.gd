@@ -1,4 +1,6 @@
 extends RefCounted
+const Abilities = preload("res://core/person_abilities.gd")
+const Legacy = preload("res://core/clan_legacy.gd")
 const Archive = preload("res://core/person_archive.gd")
 ## Monthly demographic prototype. Stable deterministic rolls, no global RNG.
 const Anonymous = preload("res://core/anonymous_population.gd")
@@ -66,11 +68,16 @@ static func new_account(s: Dictionary, kind: String, id: int) -> Dictionary:
 
 static func add_person(s: Dictionary, template: Dictionary, birth: int, sex: String, name: String, father: int = -1, mother: int = -1) -> Dictionary:
 	var id := next_id(s, "characters")
-	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "skills": [20, 20, 20, 20, 20, 20]}
+	var p := {"id": id, "name": name, "sex": sex, "birth_day": birth, "death_day": -1, "health": int(Rules.get_value("initial_health")), "nutrition": int(Rules.get_value("initial_nutrition")), "father_id": father, "mother_id": mother, "spouse_id": -1, "household_id": template["household_id"], "branch_id": template["branch_id"], "clan_id": template["clan_id"], "settlement_id": template["settlement_id"], "occupation": "幼童" if birth == s["day"] else "家庭事务", "abilities": Abilities.blank()}
 	p["birth_status"] = "wife" if father != -1 and mother != -1 else "married_in"
 	p["talent_discovered"] = false
 	p["adoptive_father_id"] = -1
-	p["potential_assessed"] = birth != s["day"]
+	p["potential_assessed"] = false
+	var snapshot := Legacy.levels(s, int(p["clan_id"])) if birth == s["day"] and father != -1 and mother != -1 else Legacy.empty_levels()
+	Abilities.initialize_birth(p, snapshot)
+	# Adult immigrants are assessed without clan birth benefits.
+	if birth != s["day"] and father == -1 and mother == -1:
+		Lineage.assess_potential(p, int(s["day"]))
 	s["characters"].append(p)
 	new_account(s, "characters", id)
 	return p
@@ -108,6 +115,7 @@ static func materialize_one(s: Dictionary, g: Dictionary, day: int, talent: bool
 	p["nutrition"] = g["nutrition"]
 	p["occupation"] = "幼童" if age(p, day) < 18 else "农户"
 	p["potential_assessed"] = false
+	Abilities.initialize_birth(p, g["birth_legacy"])
 	Lineage.assess_potential(p, day)
 	p["talent_discovered"] = talent
 	g["count"] -= 1
@@ -167,7 +175,8 @@ static func materialize_group_talents(s: Dictionary, day: int) -> void:
 		if not p.is_empty():
 			# Discovery selects a talented member, not a reroll of an existing named person.
 			var skill := int(Anonymous.roll(int(g["id"]), day, "aptitude") * 6.0)
-			p["skills"][skill] = maxi(int(p["skills"][skill]), 60)
+			var key: String = Legacy.DOMAINS[skill]
+			p["abilities"][key] = maxi(int(p["abilities"][key]), 60)
 			note(s, "从旁支人口发现人才：%s" % p["name"])
 	Anonymous.prune(s)
 

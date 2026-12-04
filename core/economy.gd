@@ -1,5 +1,5 @@
 extends RefCounted
-## Integer grain (shi), cash (guan), land (mu). No implicit market creation of cash.
+## Integer grain (1/400 shi), cash (guan), land (mu). No implicit market creation of cash.
 const FacilityRules = preload("res://core/facility_rules.gd")
 const Anonymous = preload("res://core/anonymous_population.gd")
 const Population = preload("res://core/population.gd")
@@ -91,117 +91,7 @@ static func settle_month(s: Dictionary, day: int) -> void:
 	var cohorts_by_house: Dictionary = {}
 	for id in by_house:
 		cohorts_by_house[id] = Population.cohorts(by_house[id], day)
-	if s.get("schema_version", 0) >= 18:
-		settle_unified(s, day, cohorts_by_house, anonymous_by_house)
-		return
-	var pools: Dictionary = {}
-	var public_pools: Dictionary = {}
-	var clan_by_branch: Dictionary = {}
-	var asset_by_id: Dictionary = {}
-	var person_by_id: Dictionary = {}
-	var fertility: Dictionary = {}
-	for resource in s.get("land_resources", []):
-		fertility[resource["id"]] = float(resource["fertility"]) / 100.0
-	for b in s["branches"]:
-		clan_by_branch[b["id"]] = b["clan_id"]
-	for a in s["assets"]:
-		asset_by_id[a["id"]] = a
-	for p in s["characters"]:
-		person_by_id[p["id"]] = p
-	var public_share := clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
-	for h in s["households"]:
-		var labor := Population.cohort_labor(cohorts_by_house.get(h["id"], []), day) + Anonymous.labor(anonymous_by_house.get(h["id"], []), day)
-		var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
-		pools[h["id"]] = labor * (1.0 - public_share)
-		public_pools[clan_id] = float(public_pools.get(clan_id, 0.0)) + labor * public_share
-	if day % 360 == 270:
-		for owner_type in ["households", "clans"]:
-			if owner_type == "clans":
-				for h in s["households"]:
-					var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
-					public_pools[clan_id] = float(public_pools.get(clan_id, 0.0)) + float(pools.get(h["id"], 0.0))
-			var pool: Dictionary = pools if owner_type == "households" else public_pools
-			for e in s["enterprises"]:
-				var asset: Dictionary = asset_by_id.get(e["asset_id"], {})
-				if asset.is_empty() or asset["owner_kind"] != owner_type:
-					continue
-				var id := int(asset["owner_id"])
-				var capacity := float(Rules.get_value("mu_per_worker"))
-				var cultivated := minf(float(asset["area"]), float(pool.get(id, 0.0)) * capacity)
-				pool[id] = maxf(0.0, float(pool.get(id, 0.0)) - cultivated / capacity)
-				var manager: Dictionary = person_by_id.get(e["manager_id"], {})
-				var skill := 50
-				if not manager.is_empty() and manager["death_day"] == -1:
-					skill = int(manager["skills"][2])
-				var efficiency := 0.8 + float(skill) * 0.004
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * efficiency * float(fertility.get(asset["settlement_id"], 1.0)) * FacilityRules.yield_multiplier(e, cultivated) * GRAIN_SCALE)
-				var a := account(s, owner_type, id)
-				e["last_harvest"] = output
-				record(s, a, "grain", output, "秋收", day)
-				s["chronicle"].append({"day": day, "text": "%s秋收%s石" % [e["name"], grain_text(output)]})
-	# Independent local households do not contribute clan labor or receive clan relief.
-	for h in s.get("local_households", []):
-		var a := account(s, "local_households", int(h["id"]))
-		if day % 360 == 270:
-			var capacity := float(h["workers"]) * float(h["health"]) / 100.0 * float(Rules.get_value("mu_per_worker"))
-			for enterprise in s["enterprises"]:
-				var land: Dictionary = asset_by_id.get(enterprise["asset_id"], {})
-				if land.get("owner_kind") != "local_households" or land.get("owner_id") != h["id"]:
-					continue
-				var cultivated := minf(capacity, float(land["area"]))
-				capacity -= cultivated
-				var output := floori(cultivated * float(Rules.get_value("base_yield")) * float(fertility.get(land["settlement_id"], 1.0)) * FacilityRules.yield_multiplier(enterprise, cultivated) * GRAIN_SCALE)
-				enterprise["last_harvest"] = output
-				record(s, a, "grain", output, "民户秋收", day)
-		var need := int(h["population"]) * 100
-		if need > 0:
-			var supplied := mini(need, int(a["grain"]))
-			record(s, a, "grain", -supplied, "民户口粮", day)
-			h["health"] = clampi(int(h["health"]) + (3 if supplied == need else -5), 0, 100)
-	# Compute all claims before distributing a limited public stock proportionally.
-	var demands: Dictionary = {}
-	var claims: Dictionary = {}
-	for h in s["households"]:
-		var id := int(h["id"])
-		var demand := Population.cohort_demand(cohorts_by_house.get(id, []), day) + Anonymous.demand(anonymous_by_house.get(id, []), day)
-		demands[id] = demand
-		var shortfall := maxi(0, demand - int(account(s, "households", id)["grain"]))
-		if shortfall > 0:
-			var clan_id := int(clan_by_branch.get(h["branch_id"], -1))
-			if not claims.has(clan_id):
-				claims[clan_id] = []
-			claims[clan_id].append({"id": id, "need": shortfall, "grant": 0})
-	for clan_id in claims:
-		var requests: Array = claims[clan_id]
-		requests.sort_custom(func(a, b): return a["id"] < b["id"])
-		var total := 0
-		for request in requests:
-			total += int(request["need"])
-		var public_account := account(s, "clans", int(clan_id))
-		var budget := mini(total, int(public_account.get("grain", 0)))
-		var remaining := budget
-		for request in requests:
-			request["grant"] = floori(float(budget) * int(request["need"]) / total)
-			remaining -= int(request["grant"])
-		for request in requests:
-			if remaining > 0 and request["grant"] < request["need"]:
-				request["grant"] += 1
-				remaining -= 1
-			transfer(s, public_account, account(s, "households", int(request["id"])), "grain", int(request["grant"]), "自动救济")
-	for h in s["households"]:
-		var id := int(h["id"])
-		var demand := int(demands[id])
-		if demand == 0:
-			continue
-		var a := account(s, "households", id)
-		var supplied := mini(demand, int(a["grain"]))
-		record(s, a, "grain", -supplied, "家庭口粮", day)
-		Population.feed(cohorts_by_house.get(id, []), float(supplied) / demand)
-		Anonymous.feed(anonymous_by_house.get(id, []), float(supplied) / demand)
-		if supplied < demand:
-			s["chronicle"].append({"day": day, "text": "%s缺粮%s石" % [h["name"], grain_text(demand - supplied)]})
-
-	settle_storage(s, day)
+	settle_unified(s, day, cohorts_by_house, anonymous_by_house)
 
 ## Existing accounts retain unlimited baseline storage; grain beyond dedicated
 ## granary capacity incurs 0.5% monthly spoilage in the new schema.

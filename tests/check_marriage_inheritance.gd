@@ -15,7 +15,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	check(s["schema_version"] == 16, "migration")
+	check(s["schema_version"] == 18, "migration")
 	var p := Life.lookup(s, "characters", 1)
 	check(Marriage.has_wife(s, 1), "legacy wife")
 	Life.marry(s, p, 0, "concubine")
@@ -30,15 +30,10 @@ func _initialize() -> void:
 	check(not Schema.validate(bad), "duplicate marriage rejected")
 	var pub := Economy.summary(s, "clans", 1)
 	var source := Economy.account(s, "characters", 1)
-	source["cash"] = 101
-	var h1 := Economy.account(s, "households", 1)
-	var h2 := Economy.account(s, "households", 2)
-	var c1 := int(h1["cash"])
-	var c2 := int(h2["cash"])
+	check(not Economy.transfer(s, Economy.account(s, "clans", 1), source, "cash", 101, "test"), "no personal operating account")
 	Life.die(s, p, 0)
 	Life.repair_heads(s)
-	check(h1["cash"] - c1 == 50 and h2["cash"] - c2 == 51, "sons share including remainder")
-	check(source["cash"] == 0, "estate exhausted")
+	check(source["cash"] == 0, "no personal estate")
 	check(Marriage.active_for(s, 1).is_empty(), "death terminates all marriages")
 	check(Economy.summary(s, "clans", 1) == pub, "public estate unchanged")
 	check(Schema.validate(s), "death validity")

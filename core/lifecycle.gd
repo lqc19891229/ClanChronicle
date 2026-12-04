@@ -275,10 +275,12 @@ static func repair_heads(s: Dictionary) -> void:
 				clan["leader_id"] = choose_head(s, "clan_id", int(clan["id"]))
 	for e in s["enterprises"]:
 		var manager := lookup(s, "characters", int(e["manager_id"]))
-		if not alive(manager) or age(manager, int(s["day"])) < 18:
-			var a := lookup(s, "assets", int(e["asset_id"]))
+		var a := lookup(s, "assets", int(e["asset_id"]))
+		var wrong_clan := s.get("schema_version", 0) >= 18 and a.get("owner_kind") == "clans" and manager.get("clan_id", -1) != a.get("owner_id", -1)
+		if not alive(manager) or age(manager, int(s["day"])) < 18 or wrong_clan:
 			var owner := lookup(s, str(a["owner_kind"]), int(a["owner_id"]))
-			e["manager_id"] = int(owner.get("head_id", owner.get("leader_id", -1)))
+			var replacement := lookup(s, "characters", int(owner.get("head_id", owner.get("leader_id", -1))))
+			e["manager_id"] = int(replacement["id"]) if alive(replacement) and age(replacement, int(s["day"])) >= 18 and (a.get("owner_kind") != "clans" or replacement.get("clan_id") == a.get("owner_id")) else -1
 
 ## Household organization only; no ownership or personal inheritance rules.
 static func can_split(s: Dictionary, p: Dictionary) -> bool:

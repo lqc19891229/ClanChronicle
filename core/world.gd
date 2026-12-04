@@ -21,6 +21,7 @@ var world_state: Dictionary = {}
 var registry = Registry.new()
 var clock = Clock.new()
 var advancing := false
+var simulation_error := ""
 # Legacy UI projection; property fields are derived from canonical accounts.
 var state: Dictionary:
 	get:
@@ -39,21 +40,6 @@ func with_property(property_owner: Dictionary, kind: String) -> Dictionary:
 	view.merge(Economy.summary(world_state, kind, int(property_owner["id"])), true)
 	return view
 
-func grant_grain(household_id: int, amount: int) -> bool:
-	if world_state.get("schema_version", 0) >= 18:
-		return false # Monthly clan ration settlement replaces household transfers.
-	if advancing or world_state.is_empty():
-		return false
-	var h := entity("households", household_id)
-	var clan_id := int(world_state["player_clan_id"])
-	if h.is_empty() or h.get("closed", false) or int(entity("branches", int(h["branch_id"])).get("clan_id", -1)) != clan_id:
-		return false
-	var success := Economy.transfer(world_state, Economy.account(world_state, "clans", clan_id), Economy.account(world_state, "households", household_id), "grain", amount * Economy.GRAIN_SCALE, "宗族救济")
-	if success:
-		world_state["chronicle"].append({"day": world_state["day"], "text": "%s获得宗族救济%d石" % [h["name"], amount]})
-		changed.emit()
-	return success
-
 func arrange_marriage(person_id: int, kind: String) -> bool:
 	if advancing or world_state.is_empty() or kind not in ["wife", "concubine"]:
 		return false
@@ -61,7 +47,7 @@ func arrange_marriage(person_id: int, kind: String) -> bool:
 	var p := Lineage.person(candidate, person_id)
 	if not Lineage.living(p) or p["clan_id"] != candidate["player_clan_id"] or not Lineage.is_core(candidate, p) or age_of(p) < 18 or p["health"] < 50:
 		return false
-	var account := Economy.account(candidate, "clans", int(p["clan_id"])) if candidate.get("schema_version", 0) >= 18 else Economy.account(candidate, "households", int(p["household_id"]))
+	var account := Economy.account(candidate, "clans", int(p["clan_id"]))
 	# Placeholder marriage costs, consumed as ceremony expenditure until market exists.
 	var cost := 20 if kind == "wife" else 40
 	if account["cash"] < cost:
@@ -176,7 +162,11 @@ func _ready() -> void:
 		Life.settle(world_state, day)
 		Land.settle(world_state, day)
 		Facilities.settle(world_state, day)
-		registry.rebuild(world_state)
+		if not registry.rebuild(world_state) or (OS.is_debug_build() and not Schema.validate(world_state)):
+			simulation_error = "月度结算校验失败（第%d日），请读取有效存档。" % day
+			clock.stop_requested = true
+			push_error(simulation_error)
+			return
 		month_started.emit(day)
 	)
 	clock.year_started.connect(func(day): year_started.emit(day))
@@ -190,6 +180,7 @@ func replace_world(candidate: Dictionary) -> bool:
 		return false
 	world_state = candidate
 	registry = next_registry
+	simulation_error = ""
 	changed.emit()
 	return true
 
@@ -201,7 +192,7 @@ func new_game() -> void:
 		push_error("Initial scenario is invalid")
 
 func advance_days(days: int) -> void:
-	if advancing or days <= 0 or world_state.is_empty():
+	if advancing or days <= 0 or world_state.is_empty() or not simulation_error.is_empty():
 		return
 	advancing = true
 	clock.advance(world_state, days)
@@ -229,6 +220,8 @@ func branch_name(id: int) -> String:
 func save_game() -> Error:
 	if advancing:
 		return ERR_BUSY
+	if not simulation_error.is_empty():
+		return ERR_INVALID_DATA
 	return Store.write(world_state)
 
 func load_game() -> Error:

@@ -28,7 +28,7 @@ static func player_estates(s: Dictionary) -> Array:
 		var kind := str(asset["owner_kind"])
 		var owner_id := int(asset["owner_id"])
 		var public_land: bool = kind == "clans" and owner_id == clan_id
-		if not public_land and not (kind == "households" and households.has(owner_id)):
+		if not public_land and (s.get("schema_version", 0) >= 18 or not (kind == "households" and households.has(owner_id))):
 			continue
 		var key := key_for(asset)
 		if not grouped.has(key):

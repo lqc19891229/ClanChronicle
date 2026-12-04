@@ -40,6 +40,8 @@ func with_property(property_owner: Dictionary, kind: String) -> Dictionary:
 	return view
 
 func grant_grain(household_id: int, amount: int) -> bool:
+	if world_state.get("schema_version", 0) >= 18:
+		return false # Monthly clan ration settlement replaces household transfers.
 	if advancing or world_state.is_empty():
 		return false
 	var h := entity("households", household_id)
@@ -59,7 +61,7 @@ func arrange_marriage(person_id: int, kind: String) -> bool:
 	var p := Lineage.person(candidate, person_id)
 	if not Lineage.living(p) or p["clan_id"] != candidate["player_clan_id"] or not Lineage.is_core(candidate, p) or age_of(p) < 18 or p["health"] < 50:
 		return false
-	var account := Economy.account(candidate, "households", int(p["household_id"]))
+	var account := Economy.account(candidate, "clans", int(p["clan_id"])) if candidate.get("schema_version", 0) >= 18 else Economy.account(candidate, "households", int(p["household_id"]))
 	# Placeholder marriage costs, consumed as ceremony expenditure until market exists.
 	var cost := 20 if kind == "wife" else 40
 	if account["cash"] < cost:

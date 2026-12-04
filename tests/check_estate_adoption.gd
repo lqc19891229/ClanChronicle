@@ -1,4 +1,5 @@
 extends SceneTree
+const Fixture = preload("res://tests/legacy_fixture.gd")
 const Store = preload("res://core/world_store.gd")
 const Schema = preload("res://core/world_schema.gd")
 const Life = preload("res://core/lifecycle.gd")
@@ -14,7 +15,7 @@ func _initialize() -> void:
 	if s.is_empty():
 		quit(1)
 		return
-	var old := s.duplicate(true)
+	var old := Fixture.as_v18(s)
 	old["schema_version"] = 10
 	for p in old["characters"]:
 		p.erase("adoptive_father_id")

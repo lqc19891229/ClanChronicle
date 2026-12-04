@@ -36,12 +36,6 @@ static func build(s: Dictionary) -> Dictionary:
 		mark(important, int(b["head_id"]))
 	for e in s["enterprises"]:
 		mark(important, int(e["manager_id"]))
-	for a in s["accounts"]:
-		if a["owner_kind"] == "characters" and (a["cash"] > 0 or a["grain"] > 0):
-			mark(important, int(a["owner_id"]))
-	for a in s["assets"]:
-		if a["owner_kind"] == "characters":
-			mark(important, int(a["owner_id"]))
 	var result: Dictionary = {}
 	for p in s["characters"]:
 		var id := int(p["id"])

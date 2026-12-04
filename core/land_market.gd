@@ -174,7 +174,7 @@ static func buy(s: Dictionary, asset_id: int, amount: int, buyer_kind: String, b
 	s["chronicle"].append({"day": s["day"], "text": "%s购地%d亩，支付%d贯" % [owner["name"], amount, cost]})
 	return true
 
-## Effective clan public labor, in worker equivalents, restricted to the target settlement.
+## Effective clan labor, in worker equivalents, restricted to the target settlement.
 static func labor(s: Dictionary, clan_id: int, settlement_id: int) -> float:
 	var total := 0.0
 	var branches: Dictionary = {}
@@ -191,7 +191,7 @@ static func labor(s: Dictionary, clan_id: int, settlement_id: int) -> float:
 	for g in s.get("population_groups", []):
 		if homes.has(g["household_id"]):
 			total += Anonymous.labor([g], int(s["day"]))
-	return total if s.get("schema_version", 0) >= 18 else total * clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
+	return total
 
 static func start_project(s: Dictionary, clan_id: int, settlement_id: int, area: int) -> bool:
 	for project in s.get("facility_projects", []):

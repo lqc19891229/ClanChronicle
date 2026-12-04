@@ -6,6 +6,8 @@ const Population = preload("res://core/population.gd")
 const Inheritance = preload("res://core/inheritance.gd")
 const Marriage = preload("res://core/marriage.gd")
 const Lineage = preload("res://core/lineage.gd")
+const FacilityRules = preload("res://core/facility_rules.gd")
+const Facilities = preload("res://core/facility_construction.gd")
 const Land = preload("res://core/land_market.gd")
 const Regions = preload("res://core/region_economy.gd")
 const RegionMap = preload("res://ui/region_map.gd")
@@ -143,7 +145,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.4b · 地方开发", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.5a · 产业设施", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -573,7 +575,32 @@ func estate_detail(block: VBoxContainer, asset: Dictionary) -> void:
             continue
         block.add_child(text_label("%s · 管事：%s · 自耕" % [e["name"], World.person_name(int(e["manager_id"]))]))
         block.add_child(text_label("最近秋收：%.2f石" % (float(e["last_harvest"]) / 400.0)))
-        block.add_child(text_label("设施：尚未开放建设（粮仓、灌溉等为后续功能）", 16, MUTED))
+        facility_detail(block, asset, e)
+
+func facility_detail(block: VBoxContainer, asset: Dictionary, enterprise: Dictionary) -> void:
+    var s: Dictionary = World.world_state
+    var public_land: bool = asset["owner_kind"] == "clans" and asset["owner_id"] == s["player_clan_id"]
+    var project := Facilities.for_enterprise(s, int(enterprise["id"]))
+    for kind in FacilityRules.TYPES:
+        var level := FacilityRules.level(enterprise, kind)
+        block.add_child(text_label("%s · %d级" % [FacilityRules.label(kind), level], 16))
+        if public_land and level < FacilityRules.MAX_LEVEL and project.is_empty():
+            block.add_child(button("%s%d级（%d贯）" % ["建设" if level == 0 else "升级至", level + 1, FacilityRules.cost(kind, level + 1)], build_facility.bind(int(enterprise["id"]), kind)))
+    if not project.is_empty():
+        block.add_child(text_label("%s%d级在建 · %.1f%%" % [FacilityRules.label(project["kind"]), project["target_level"], 100.0 * project["work_done"] / project["work_required"]]))
+        if public_land:
+            block.add_child(button("取消施工（物料不退）", cancel_facility.bind(int(enterprise["id"]))))
+    block.add_child(text_label("灌溉每级覆盖40亩、覆盖产量+20%；粮仓每级保护50石。", 15, MUTED))
+
+func build_facility(id: int, kind: String) -> void:
+    pause_time()
+    if not World.build_facility(id, kind):
+        status_label.text = "施工失败：检查公库、当地劳力、挂牌和其他施工。"
+
+func cancel_facility(id: int) -> void:
+    pause_time()
+    if not World.cancel_facility(id):
+        status_label.text = "取消施工失败。"
 
 func property_book() -> void:
     heading("财产账簿", "公产与家庭财产分别统计；可在产业面板提供救济")
@@ -615,6 +642,7 @@ func enterprises() -> void:
         for e in s["enterprises"]:
             if e["asset_id"] == asset["id"]:
                 block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
+                facility_detail(block, asset, e)
         if kind == "households":
             var h: Dictionary = own[owner_id]
             block.add_child(text_label("家庭储粮：%s石" % ("%.2f" % (float(h["grain"]) / 400.0))))

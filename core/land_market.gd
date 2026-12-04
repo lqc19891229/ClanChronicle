@@ -111,6 +111,16 @@ static func prune(s: Dictionary) -> void:
 	s["land_listings"] = s.get("land_listings", []).filter(func(item): return valid_listing(s, item))
 
 static func offer(s: Dictionary, asset_id: int, amount: int, seller_kind: String, seller_id: int) -> bool:
+	for e in s["enterprises"]:
+		if e["asset_id"] != asset_id:
+			continue
+		for project in s.get("facility_projects", []):
+			if project["enterprise_id"] == e["id"]:
+				return false
+		# Installed facilities stay attached to the original title. Only full sale allowed.
+		var land := Regions.find_record(s["assets"], asset_id)
+		if not e.get("facilities", []).is_empty() and amount != land.get("area", -1):
+			return false
 	var a := Regions.find_record(s["assets"], asset_id)
 	if a.is_empty() or a["owner_kind"] != seller_kind or a["owner_id"] != seller_id or seller_kind not in ["clans", "local_households"] or amount <= 0 or amount > a["area"] or not listing(s, asset_id).is_empty():
 		return false
@@ -137,6 +147,9 @@ static func buy(s: Dictionary, asset_id: int, amount: int, buyer_kind: String, b
 	var owner := Regions.find_record(s[buyer_kind], buyer_id)
 	if owner.is_empty() or (buyer_kind == "local_households" and (owner["population"] <= 0 or owner["settlement_id"] != a["settlement_id"])):
 		return false
+	for e in s["enterprises"]:
+		if e["asset_id"] == asset_id and not e.get("facilities", []).is_empty() and amount != a["area"]:
+			return false
 	var cost := amount * int(item["unit_price"])
 	if not Economy.transfer(s, buyer, seller, "cash", cost, "地产交易"):
 		return false
@@ -181,6 +194,9 @@ static func labor(s: Dictionary, clan_id: int, settlement_id: int) -> float:
 	return total * clampf(float(Rules.get_value("public_labor_share")), 0.0, 1.0)
 
 static func start_project(s: Dictionary, clan_id: int, settlement_id: int, area: int) -> bool:
+	for project in s.get("facility_projects", []):
+		if project["clan_id"] == clan_id:
+			return false
 	# One concurrent project per clan; reserve undeveloped capacity immediately.
 	if area <= 0 or area > available(s, settlement_id) or area > 1000000:
 		return false

@@ -45,7 +45,7 @@ func _initialize() -> void:
 	check(Anonymous.count_house(split_state, int(son["household_id"])) == 1, "dependent group moved")
 	check(Anonymous.count_house(split_state, 1) == 2, "unrelated group retained")
 	check(Pop.clan_summary(split_state, 1)["living"] == split_total, "split population conserved")
-	check(Economy.summary(split_state, "households", 1)["land"] + Economy.summary(split_state, "households", int(son["household_id"]))["land"] == 40, "split land conserved")
+	check(Economy.summary(split_state, "households", 1)["land"] + Economy.summary(split_state, "households", int(son["household_id"]))["land"] == 0 and Economy.summary(split_state, "clans", 1)["land"] == 320, "split land conserved")
 	check(Schema.validate(split_state), "split validity")
 	var fallback := Store.read(Store.SCENARIO)
 	Anonymous.add(fallback, 4, -25 * 360, "男", 1)

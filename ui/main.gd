@@ -149,7 +149,7 @@ func build_ui() -> void:
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
     scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.5b · 庄园管理", 15, MUTED)
+    status_label = text_label("原型 V0.0.5.5c · 宗族统一经营", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -239,7 +239,7 @@ func overview() -> void:
     population.add_child(text_label("核心 %d人 · 旁支人才 %d人 · 普通族人 %d人" % [demographics["core"], demographics["talents"], demographics["ordinary"]]))
     population.add_child(text_label("未成年 %d · 成年 %d · 60岁以上 %d · 历史记录 %d" % [demographics["children"], demographics["adults"], demographics["elders"], demographics["historical"]], 16, MUTED))
     var assets = panel(content)
-    assets.add_child(text_label("公共财产", 20, GOLD))
+    assets.add_child(text_label("宗族资产", 20, GOLD))
     assets.add_child(text_label("族田 %d亩    公库 %d贯    储粮 %s石" % [int(c["land"]), int(c["cash"]), "%.2f" % (float(c["grain"]) / 400.0)], 20))
     var note = panel(content)
     note.add_child(text_label("当前原型范围", 20, GOLD))
@@ -280,7 +280,7 @@ func roster() -> void:
         detail.add_child(text_label("承宗父：%s" % World.person_name(int(selected["adoptive_father_id"]))))
     var household := World.entity("households", int(selected["household_id"]))
     if Lineage.is_core(World.world_state, selected) and Inheritance.partition_count(World.world_state, household, selected) > 1 and World.age_of(selected) >= 25 and selected["sex"] == "男":
-        detail.add_child(button("申请分家析产", arrange_partition.bind(int(selected["id"]))))
+        detail.add_child(button("申请另立家庭", arrange_partition.bind(int(selected["id"]))))
     detail.add_child(text_label("母：%s" % World.person_name(int(selected["mother_id"]))))
     detail.add_child(text_label("婚姻与出身", 20, GOLD))
     var status_names := {"wife": "嫡出", "concubine": "庶出", "unknown": "未知", "married_in": "婚入"}
@@ -365,14 +365,14 @@ func arrange_adoption(id: int) -> void:
 func arrange_marriage(id: int, kind: String) -> void:
     pause_time()
     if not World.arrange_marriage(id, kind):
-        status_label.text = "婚配失败：请检查家庭资金、年龄、健康及现有婚姻。"
+        status_label.text = "婚配失败：请检查宗族资金、年龄、健康及现有婚姻。"
 
 func select_person(id: int) -> void:
     selected_id = id
     refresh()
 
 func households() -> void:
-    heading("房支与家庭", "家庭资产独立于宗族公产")
+    heading("房支与家庭", "家庭负责婚育与生活，产业及口粮由宗族统一管理")
     var members_by_house := Population.living_by_house(World.world_state)
     for b in World.state["branches"]:
         var block = panel(content)
@@ -384,7 +384,7 @@ func households() -> void:
             for p in members_by_house.get(h["id"], []):
                 if Lineage.is_core(World.world_state, p) or p.get("talent_discovered", false) or p["id"] == h["head_id"]:
                     names.append(str(p["name"]))
-            block.add_child(text_label("%s  |  %d人  |  田地%d亩" % [h["name"], members_by_house.get(h["id"], []).size() + Anonymous.count_house(World.world_state, int(h["id"])), int(h["land"])]))
+            block.add_child(text_label("%s  |  %d人" % [h["name"], members_by_house.get(h["id"], []).size() + Anonymous.count_house(World.world_state, int(h["id"]))]))
             block.add_child(text_label("、".join(names), 16, MUTED))
 
 func genealogy() -> void:
@@ -608,27 +608,15 @@ func cancel_facility(id: int) -> void:
         status_label.text = "取消施工失败。"
 
 func property_book() -> void:
-    heading("财产账簿", "公产与家庭财产分别统计；可在产业面板提供救济")
+    heading("财产账簿", "宗族统一经营账户；家庭不再持有经营资产")
     var c: Dictionary = World.state["clan"]
     var public_box = panel(content)
-    public_box.add_child(text_label("宗族公产", 21, GOLD))
+    public_box.add_child(text_label("宗族资产", 21, GOLD))
     public_box.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [int(c["land"]), int(c["cash"]), ("%.2f" % (float(c["grain"]) / 400.0))]))
-    var land: int = 0
-    var cash: int = 0
-    var grain: int = 0
-    var private_box = panel(content)
-    private_box.add_child(text_label("家庭财产", 21, GOLD))
-    for h in World.state["households"]:
-        land += int(h["land"])
-        cash += int(h["cash"])
-        grain += int(h["grain"])
-        private_box.add_child(text_label("%s  |  %d亩  |  %d贯  |  %s石" % [h["name"], int(h["land"]), int(h["cash"]), ("%.2f" % (float(h["grain"]) / 400.0))]))
-    var total = panel(content)
-    total.add_child(text_label("全族关联资产（不可全部调动）", 21, GOLD))
-    total.add_child(text_label("田地 %d亩  |  钱财 %d贯  |  粮食 %s石" % [land + int(c["land"]), cash + int(c["cash"]), "%.2f" % (float(grain + int(c["grain"])) / 400.0)]))
+    public_box.add_child(text_label("宗族口粮按月统一结算；国家、独立民户账户不属于宗族。", 16, MUTED))
 
 func estate_management() -> void:
-    heading("庄园管理", "按产权主体与聚落归集现有地产，公私产权独立")
+    heading("庄园管理", "宗族统一经营，按聚落归集产业")
     var manager = EstateManager.new()
     content.add_child(manager)
     manager.setup(self, estate_group_key, estate_enterprise_id, estate_page)
@@ -636,14 +624,11 @@ func estate_management() -> void:
 func enterprises() -> void:
     heading("产业经营", "每年九月末秋收；按年龄及实际粮食满足率结算口粮")
     var s: Dictionary = World.world_state
-    var own: Dictionary = {}
-    for h in World.state["households"]:
-        own[int(h["id"])] = h
     var clan_id := int(s["player_clan_id"])
     for asset in s["assets"]:
         var kind := str(asset["owner_kind"])
         var owner_id := int(asset["owner_id"])
-        if not ((kind == "clans" and owner_id == clan_id) or (kind == "households" and own.has(owner_id))):
+        if kind != "clans" or owner_id != clan_id:
             continue
         var block = panel(content)
         block.add_child(text_label(str(asset["name"]), 21, GOLD))
@@ -654,18 +639,12 @@ func enterprises() -> void:
             if e["asset_id"] == asset["id"]:
                 block.add_child(text_label("管事：%s | 最近秋收：%s石" % [World.person_name(int(e["manager_id"])), "%.2f" % (float(e["last_harvest"]) / 400.0)]))
                 facility_detail(block, asset, e)
-        if kind == "households":
-            var h: Dictionary = own[owner_id]
-            block.add_child(text_label("家庭储粮：%s石" % ("%.2f" % (float(h["grain"]) / 400.0))))
-            var relief := button("拨给家庭10石救济粮", grant_relief.bind(owner_id))
-            relief.disabled = int(World.state["clan"]["grain"]) < 4000
-            block.add_child(relief)
     var ledger = panel(content)
     ledger.add_child(text_label("最近本族账户流水", 20, GOLD))
     var shown := 0
     var account_ids: Dictionary = {}
     for a in s["accounts"]:
-        if (a["owner_kind"] == "clans" and int(a["owner_id"]) == clan_id) or (a["owner_kind"] == "households" and own.has(int(a["owner_id"]))):
+        if a["owner_kind"] == "clans" and int(a["owner_id"]) == clan_id:
             account_ids[int(a["id"])] = true
     for i in range(s["ledger"].size() - 1, -1, -1):
         var entry: Dictionary = s["ledger"][i]

@@ -42,9 +42,9 @@ static func upgrade(s: Dictionary) -> Dictionary:
 		p.erase("skills")
 		initialize_birth(p, Legacy.empty_levels())
 		# Do not retroactively grant traits or rare aptitude to already assessed people.
+		p["traits"] = []
 		if p.get("potential_assessed", false):
 			p["high_aptitudes"] = []
-			p["traits"] = []
 	for g in s["population_groups"]:
 		g["birth_legacy"] = Legacy.empty_levels()
 	s["legacy_achievements"] = []

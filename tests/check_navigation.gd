@@ -31,6 +31,8 @@ func run() -> void:
 			check(ui.nav_buttons[group].button_pressed, "primary highlight")
 			check(ui.subnav_buttons[entry[1]].button_pressed, "secondary highlight")
 			check(ui.content.get_child_count() > 0, "page content")
+	ui.show_tab("产业经营")
+	check(ui.estate_page == "产业", "single estate industry page")
 	ui.show_tab("庄园设施")
 	check(ui.estate_page == "设施", "estate facility route")
 	ui.choose_estate_page("人口")

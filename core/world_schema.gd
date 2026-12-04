@@ -23,7 +23,8 @@ static func migrate(raw: Dictionary) -> Dictionary:
 	if normalized.get("schema_version") == 18:
 		if not validate_v17(normalized) or not ClanMigration.unified(normalized) or not valid_clan_managers(normalized):
 			return {}
-		return Abilities.upgrade(normalized)
+		var upgraded := Abilities.upgrade(normalized)
+		return upgraded if validate(upgraded) else {}
 	var old := migrate_v17(normalized)
 	if old.is_empty() or not validate_v17(old):
 		return {}

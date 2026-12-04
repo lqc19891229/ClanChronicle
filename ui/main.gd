@@ -28,7 +28,21 @@ var status_label: Label
 var content: VBoxContainer
 var nav: VBoxContainer
 var timer: Timer
+# Page IDs stay compatible with existing callbacks; primary groups are presentation only.
+const MENU_GROUPS = {
+    "宗族": [["总览", "宗族总览"], ["本部", "宗族本部"], ["家谱", "家谱"], ["房支家庭", "房支与家庭"]],
+    "人物": [["核心人物", "核心人物"], ["人才库", "人才库"], ["人物名册", "人物名册"]],
+    "庄园": [["庄园总览", "庄园管理"], ["产业明细", "产业经营"], ["设施", "庄园设施"], ["人口", "庄园人口"]],
+    "商业": [["商品库存", "商品库存"], ["地区市场", "地区市场"], ["贸易运输", "贸易运输"], ["财产账簿", "财产账簿"]],
+    "天下": [["行政区域", "国家与地区"], ["地方资源", "地方资源"], ["政治势力", "政治势力"]],
+    "纪事": [["宗族纪事", "纪事"], ["历史档案", "历史档案"]]
+}
 var active_tab: String = "宗族总览"
+var subnav: HBoxContainer
+var content_scroll: ScrollContainer
+var subnav_buttons: Dictionary = {}
+var displayed_group := ""
+var remembered_pages: Dictionary = {}
 var selected_id: int = 1
 var archive_page: int = 0
 var nav_buttons: Dictionary = {}
@@ -98,7 +112,7 @@ func build_ui() -> void:
     header.add_theme_constant_override("separation", 18)
     root.add_child(header)
     header.add_child(text_label("宗族纪事", 32, GOLD))
-    resource_label = text_label("", 18)
+    resource_label = text_label("", 16)
     resource_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     header.add_child(resource_label)
     date_label = text_label("", 20)
@@ -128,28 +142,43 @@ func build_ui() -> void:
     body.add_theme_constant_override("separation", 14)
     root.add_child(body)
     var sidebar = PanelContainer.new()
-    sidebar.custom_minimum_size.x = 180
+    sidebar.custom_minimum_size.x = 112
     sidebar.add_theme_stylebox_override("panel", box_style(PANEL))
     body.add_child(sidebar)
     nav = VBoxContainer.new()
     nav.add_theme_constant_override("separation", 8)
     sidebar.add_child(nav)
-    nav.add_child(text_label("宗族事务", 17, GOLD))
-    for tab in ["宗族总览", "人物名册", "人才库", "历史档案", "房支与家庭", "家谱", "财产账簿", "国家与地区", "庄园管理", "产业经营", "纪事"]:
-        var b = button(tab, show_tab.bind(tab))
+    nav.add_child(text_label("经营", 17, GOLD))
+    for group in MENU_GROUPS:
+        var b = button(group, show_group.bind(group))
         b.toggle_mode = true
-        nav_buttons[tab] = b
+        b.custom_minimum_size.y = 46
+        nav_buttons[group] = b
         nav.add_child(b)
-    var scroll = ScrollContainer.new()
-    scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    body.add_child(scroll)
+    var nav_space := Control.new()
+    nav_space.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    nav.add_child(nav_space)
+    nav.add_child(text_label("V3.4", 14, MUTED))
+    var workspace := VBoxContainer.new()
+    workspace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    workspace.add_theme_constant_override("separation", 10)
+    body.add_child(workspace)
+    subnav = HBoxContainer.new()
+    subnav.add_theme_constant_override("separation", 6)
+    workspace.add_child(subnav)
+    var separator := HSeparator.new()
+    workspace.add_child(separator)
+    content_scroll = ScrollContainer.new()
+    content_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    content_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    content_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    workspace.add_child(content_scroll)
     content = VBoxContainer.new()
     content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     content.add_theme_constant_override("separation", 12)
-    scroll.add_child(content)
-    status_label = text_label("原型 V0.0.5.5c · 宗族统一经营", 15, MUTED)
+    content_scroll.add_child(content)
+    status_label = text_label("原型 V0.0.5.5c · 分组导航", 15, MUTED)
     root.add_child(status_label)
     timer = Timer.new()
     timer.wait_time = 1.0
@@ -167,11 +196,65 @@ func pause_time() -> void:
     timer.stop()
     play_button.text = "继续"
 
+func group_for_page(page: String) -> String:
+    for group in MENU_GROUPS:
+        for entry in MENU_GROUPS[group]:
+            if entry[1] == page:
+                return group
+    return ""
+
+func show_group(group: String) -> void:
+    if not MENU_GROUPS.has(group):
+        return
+    var target: String = remembered_pages.get(group, MENU_GROUPS[group][0][1])
+    show_tab(target)
+
 func show_tab(tab: String) -> void:
-    active_tab = tab
+    var group := group_for_page(tab)
+    if group.is_empty():
+        return
+    if active_tab != tab:
+        active_tab = tab
+        content_scroll.scroll_vertical = 0
+        if tab == "庄园管理":
+            estate_page = "总览"
+        elif tab == "庄园设施":
+            estate_page = "设施"
+        elif tab == "庄园人口":
+            estate_page = "人口"
+        elif tab == "国家与地区":
+            region_tab = 2
+        elif tab == "地方资源":
+            region_tab = 3
+        elif tab == "政治势力":
+            region_tab = 1
+    remembered_pages[group] = tab
     refresh()
 
+func refresh_navigation() -> void:
+    var group := group_for_page(active_tab)
+    if group.is_empty():
+        active_tab = "宗族总览"
+        group = "宗族"
+    for key in nav_buttons:
+        nav_buttons[key].set_pressed_no_signal(key == group)
+    if displayed_group != group:
+        for child in subnav.get_children():
+            subnav.remove_child(child)
+            child.queue_free()
+        subnav_buttons.clear()
+        for entry in MENU_GROUPS[group]:
+            var b := button(str(entry[0]), show_tab.bind(str(entry[1])))
+            b.toggle_mode = true
+            b.custom_minimum_size.y = 34
+            subnav.add_child(b)
+            subnav_buttons[entry[1]] = b
+        displayed_group = group
+    for key in subnav_buttons:
+        subnav_buttons[key].set_pressed_no_signal(key == active_tab)
+
 func refresh() -> void:
+    refresh_navigation()
     var state: Dictionary = World.state
     if state.is_empty():
         date_label.text = "未初始化"
@@ -185,24 +268,67 @@ func refresh() -> void:
         return
     var clan: Dictionary = state["clan"]
     date_label.text = World.date_text()
-    resource_label.text = "公库 %d贯    储粮 %s石    族人 %d" % [int(clan["cash"]), "%.2f" % (float(clan["grain"]) / 400.0), Population.clan_summary(World.world_state, int(clan["id"]))["living"]]
-    for tab in nav_buttons:
-        nav_buttons[tab].set_pressed_no_signal(tab == active_tab)
+    resource_label.text = "资金 %d贯  粮食 %s石  马匹 —  兵器 —  族人 %d" % [int(clan["cash"]), "%.2f" % (float(clan["grain"]) / 400.0), Population.clan_summary(World.world_state, int(clan["id"]))["living"]]
     for child in content.get_children():
         content.remove_child(child)
         child.queue_free()
     match active_tab:
         "宗族总览": overview()
-        "人物名册": roster()
+        "宗族本部": headquarters_preview()
+        "核心人物": roster("core")
+        "人物名册": roster("all")
         "人才库": talents()
         "历史档案": archive_view()
         "房支与家庭": households()
         "家谱": genealogy()
         "财产账簿": property_book()
-        "国家与地区": geography()
-        "庄园管理": estate_management()
+        "商品库存": commodity_overview()
+        "地区市场": market_preview()
+        "贸易运输": planned_page("贸易运输", "商品运输、自动采购和销售尚未实现。")
+        "国家与地区", "地方资源", "政治势力": geography()
+        "庄园管理", "庄园设施", "庄园人口": estate_management()
         "产业经营": enterprises()
         "纪事": chronicle()
+
+func headquarters_preview() -> void:
+    heading("宗族本部", "规划中的功能建筑；建设与服务尚未开放")
+    for item in [["祠堂", "宗族传承与礼制"], ["学堂", "基础文化教育与文才培养"], ["演武场", "基础武艺教育与武才培养"]]:
+        var block := panel(content)
+        block.add_child(text_label(str(item[0]), 22, GOLD))
+        block.add_child(text_label(str(item[1]), 16, MUTED))
+        block.add_child(text_label("尚未建设建筑系统", 15, MUTED))
+        if item[0] == "祠堂":
+            block.add_child(button("查看家谱（现有功能）", show_tab.bind("家谱")))
+            block.add_child(button("宗祧与过继（现有功能）", show_tab.bind("宗族总览")))
+
+func commodity_overview() -> void:
+    heading("商品库存", "当前为宗族统一粮食账户；分地点库存尚未开放")
+    var c: Dictionary = World.state["clan"]
+    var block := panel(content)
+    block.add_child(text_label("粮食 · %.2f石" % (float(c["grain"]) / 400.0), 22, GOLD))
+    block.add_child(text_label("马匹 · 尚未实现", 18, MUTED))
+    block.add_child(text_label("兵器 · 尚未实现", 18, MUTED))
+
+func market_preview() -> void:
+    heading("地区市场", "粮食、马匹、兵器商品市场尚未开放")
+    var block := panel(content)
+    block.add_child(text_label("现有地产市场", 20, GOLD))
+    block.add_child(text_label("土地买卖仍可通过天下页面的地产市场进行。", 16, MUTED))
+    block.add_child(button("前往地产市场", open_land_market))
+
+func open_land_market() -> void:
+    var clan: Dictionary = World.state["clan"]
+    var home := World.entity("settlements", int(clan["home_settlement_id"]))
+    if not home.is_empty():
+        selected_region = int(home["region_id"])
+    show_tab("国家与地区")
+    region_tab = 4
+    refresh()
+
+func planned_page(title: String, description: String) -> void:
+    heading(title, description)
+    var block := panel(content)
+    block.add_child(text_label("尚未开放", 20, MUTED))
 
 func heading(title: String, description: String) -> void:
     content.add_child(text_label(title, 28, GOLD))
@@ -244,28 +370,30 @@ func overview() -> void:
     var note = panel(content)
     note.add_child(text_label("当前原型范围", 20, GOLD))
     note.add_child(text_label("时间推进、组织查询、产业经营、财产统计、存读档。", 18))
-    note.add_child(text_label("已模拟人口生命周期、家庭经济与区域地产；土地交易与建筑施工待开发。", 16, MUTED))
+    note.add_child(text_label("已模拟人口生命周期、宗族统一经济、土地交易及农业设施施工。", 16, MUTED))
 
-func roster() -> void:
-    heading("重要人物", "S核心、A重要；B普通具名仍保留身份")
+func roster(mode: String = "all") -> void:
+    var core_only := mode == "core"
+    var allowed := ["S"] if core_only else ["S", "A"]
+    heading("核心人物" if core_only else "人物名册", "核心家庭与传承人物" if core_only else "S核心、A重要；B普通具名仍保留身份")
     var levels := Tiers.build(World.world_state)
     var row = HBoxContainer.new()
     row.add_theme_constant_override("separation", 12)
     content.add_child(row)
     var list = panel(row)
-    list.add_child(text_label("S级核心与A级重要人物", 19, GOLD))
+    list.add_child(text_label("S级核心人物" if core_only else "S级核心与A级重要人物", 19, GOLD))
     for p in World.state["characters"]:
-        if levels.get(p["id"], "H") not in ["S", "A"]:
+        if levels.get(p["id"], "H") not in allowed:
             continue
         var item = button("%s  ·  %d岁  ·  %s" % [str(p["name"]) + ("（已故）" if int(p.get("death_day", -1)) != -1 else ""), World.age_of(p), World.branch_name(int(p["branch_id"]))], select_person.bind(int(p["id"])))
         item.alignment = HORIZONTAL_ALIGNMENT_LEFT
         list.add_child(item)
     var detail = panel(row)
     var selected: Dictionary = World.person_by_id(selected_id)
-    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]) or selected.get("death_day", 0) != -1 or levels.get(selected.get("id", -1), "H") not in ["S", "A"]:
+    if selected.is_empty() or int(selected.get("clan_id", -1)) != int(World.state["clan"]["id"]) or selected.get("death_day", 0) != -1 or levels.get(selected.get("id", -1), "H") not in allowed:
         selected = {}
         for p in World.state["characters"]:
-            if levels.get(p["id"], "H") in ["S", "A"]:
+            if levels.get(p["id"], "H") in allowed:
                 selected = p
                 break
         if selected.is_empty():
@@ -685,6 +813,15 @@ func confirm_reset() -> void:
     dialog.confirmed.connect(func():
         selected_id = 1
         active_tab = "宗族总览"
+        remembered_pages.clear()
+        selected_region = -1
+        region_tab = 0
+        selected_estate = -1
+        estate_group_key = ""
+        estate_enterprise_id = -1
+        estate_page = "总览"
+        archive_page = 0
+        content_scroll.scroll_vertical = 0
         World.new_game()
         status_label.text = "已建立新世界"
     )

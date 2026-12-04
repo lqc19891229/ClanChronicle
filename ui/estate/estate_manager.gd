@@ -31,14 +31,14 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 		area += int(e["area"])
 	line(left, "%d处 · %d亩" % [estates.size(), area])
 	if estates.is_empty():
-		line(middle, "暂无宗族或家庭地产。")
+		line(middle, "暂无宗族地产。")
 		return
 	var current := Estate.find_estate(s, selection)
 	if current.is_empty():
 		current = estates[0]
 		selection = current["key"]
 	for e in estates:
-		var b: Button = host.button("%s\n%d亩 · %s" % [e["name"], e["area"], "公产" if e["public"] else "私产"], choose.bind(e["key"], -1, page))
+		var b: Button = host.button("%s\n%d亩" % [e["name"], e["area"]], choose.bind(e["key"], -1, page))
 		b.clip_text = true
 		b.toggle_mode = true
 		b.set_pressed_no_signal(e["key"] == selection)
@@ -67,7 +67,7 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 		"总览":
 			line(middle, "最近秋收合计：%s石" % Economy.grain_text(int(current["last_harvest"])))
 			line(middle, "现阶段经营方式：自耕")
-			line(middle, "公产可任命管事；家庭私产仅供查阅。")
+			line(middle, "宗族统一经营，可任命管事。")
 			line(middle, "商品、契约与独立利润统计待后续版本。")
 		"产业", "设施":
 			for e in current["enterprises"]:
@@ -83,14 +83,14 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 		"人口":
 			var residents := Estate.residents(s, current)
 			line(middle, "关联居住人口：%d" % residents["population"])
-			line(middle, "当地%s劳力潜力：%.2f" % ["公役" if current["public"] else "家庭", residents["labor"]])
-			line(middle, "不是已分配庄园劳力；公产与家庭人口不可相加。")
+			line(middle, "当地族人劳力潜力：%.2f" % residents["labor"])
+			line(middle, "不是已分配庄园劳力。")
 		"财务":
 			var balance := Estate.owner_balance(s, current)
-			line(middle, "产权主体账户（非庄园独立余额）")
+			line(middle, "宗族统一账户（非庄园独立余额）")
 			line(middle, "现金 %d贯" % balance["cash"])
 			line(middle, "粮食 %s石" % Economy.grain_text(int(balance["grain"])))
-			line(middle, "同一主体的跨地区庄园共享账户，不可相加。")
+			line(middle, "所有宗族庄园共享账户，不可相加。")
 			line(middle, "独立庄园流水归因及利润尚未实现。")
 	line(right, "管理与详情")
 	if current["public"]:
@@ -112,10 +112,6 @@ func setup(owner_ui: Variant, key: String, enterprise_id: int, tab: String) -> v
 	line(right, "面积：%d亩" % asset.get("area", 0))
 	line(right, "最近秋收：%s石" % Economy.grain_text(int(chosen["last_harvest"])))
 	host.facility_detail(right, asset, chosen)
-	if not current["public"]:
-		var relief: Button = host.button("拨给家庭10石救济粮", host.grant_relief.bind(int(current["owner_id"])))
-		relief.disabled = int(World.state["clan"]["grain"]) < 4000
-		right.add_child(relief)
 
 func line(parent: VBoxContainer, value: String) -> void:
 	var label: Label = host.text_label(value, 15)

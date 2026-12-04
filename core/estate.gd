@@ -27,7 +27,7 @@ static func player_estates(s: Dictionary) -> Array:
 	for asset in s["assets"]:
 		var kind := str(asset["owner_kind"])
 		var owner_id := int(asset["owner_id"])
-		var public_land := kind == "clans" and owner_id == clan_id
+		var public_land: bool = kind == "clans" and owner_id == clan_id
 		if not public_land and not (kind == "households" and households.has(owner_id)):
 			continue
 		var key := key_for(asset)

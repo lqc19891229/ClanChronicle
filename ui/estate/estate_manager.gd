@@ -121,8 +121,7 @@ func line(parent: VBoxContainer, value: String) -> void:
 func choose(key: String, enterprise_id: int, tab: String) -> void:
 	host.estate_group_key = key
 	host.estate_enterprise_id = enterprise_id
-	host.estate_page = tab
-	host.refresh()
+	host.choose_estate_page(tab)
 
 func appoint(options: OptionButton) -> void:
 	if options.selected < 0:
